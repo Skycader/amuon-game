@@ -1,0 +1,1045 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <title>КРИСТАЛЛЫ // particle field</title>
+    <style>
+      @import url("https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=JetBrains+Mono:wght@400;500;700&display=swap");
+
+      :root {
+        --bg-deep: #041014;
+        --bg-panel: #0a1e23;
+        --line: #123039;
+        --line-bright: #1c4a56;
+        --cyan: #2ee6d6;
+        --cyan-dim: #1a8f85;
+        --magenta: #ff3ec9;
+        --text-dim: #5f8991;
+        --text-bright: #cdeef0;
+        --particle: #f5fbfb;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        background: var(--bg-deep);
+        overflow: hidden;
+        font-family: "JetBrains Mono", monospace;
+        cursor: none;
+      }
+
+      canvas {
+        display: block;
+        position: absolute;
+        top: 0;
+        left: 0;
+      }
+
+      /* --- scanline / vignette atmosphere --- */
+      .atmosphere {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: 5;
+        background:
+          radial-gradient(
+            ellipse at center,
+            rgba(0, 0, 0, 0) 40%,
+            rgba(2, 8, 10, 0.55) 100%
+          ),
+          repeating-linear-gradient(
+            to bottom,
+            rgba(46, 230, 214, 0.025) 0px,
+            rgba(46, 230, 214, 0.025) 1px,
+            transparent 1px,
+            transparent 3px
+          );
+        mix-blend-mode: screen;
+      }
+
+      /* --- corner-bracket HUD panel, shared signature element --- */
+      .panel {
+        position: fixed;
+        z-index: 10;
+        background: linear-gradient(
+          160deg,
+          rgba(10, 30, 35, 0.72),
+          rgba(4, 16, 20, 0.72)
+        );
+        border: 1px solid var(--line);
+        backdrop-filter: blur(3px);
+        padding: 10px 16px;
+        min-width: 150px;
+      }
+      .panel::before,
+      .panel::after,
+      .panel .bl,
+      .panel .br {
+        content: "";
+        position: absolute;
+        width: 10px;
+        height: 10px;
+        border-color: var(--cyan);
+        border-style: solid;
+        opacity: 0.85;
+      }
+      .panel::before {
+        top: -1px;
+        left: -1px;
+        border-width: 2px 0 0 2px;
+      }
+      .panel::after {
+        top: -1px;
+        right: -1px;
+        border-width: 2px 2px 0 0;
+      }
+      .panel .bl {
+        bottom: -1px;
+        left: -1px;
+        border-width: 0 0 2px 2px;
+      }
+      .panel .br {
+        bottom: -1px;
+        right: -1px;
+        border-width: 0 2px 2px 0;
+      }
+
+      .panel .eyebrow {
+        font-family: "Orbitron", monospace;
+        font-size: 9px;
+        letter-spacing: 3px;
+        color: var(--cyan-dim);
+        text-transform: uppercase;
+        margin-bottom: 4px;
+      }
+
+      /* --- FPS readout, top-left --- */
+      #fpsPanel {
+        top: 18px;
+        left: 18px;
+      }
+      #fpsValue {
+        font-family: "Orbitron", monospace;
+        font-size: 26px;
+        font-weight: 700;
+        color: var(--text-bright);
+        letter-spacing: 1px;
+        line-height: 1;
+        text-shadow: 0 0 8px rgba(46, 230, 214, 0.5);
+      }
+      #fpsValue span {
+        font-size: 12px;
+        color: var(--cyan-dim);
+        margin-left: 5px;
+      }
+      #particleReadout {
+        margin-top: 6px;
+        font-size: 10px;
+        color: var(--text-dim);
+        letter-spacing: 1px;
+      }
+      #particleReadout b {
+        color: var(--cyan);
+        font-weight: 500;
+      }
+
+      /* --- particle count input, top-right --- */
+      #countPanel {
+        top: 18px;
+        right: 18px;
+        text-align: right;
+      }
+      .count-input-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        justify-content: flex-end;
+      }
+      #countInput {
+        width: 88px;
+        background: rgba(0, 0, 0, 0.35);
+        border: 1px solid var(--line-bright);
+        color: var(--text-bright);
+        font-family: "Orbitron", monospace;
+        font-size: 18px;
+        font-weight: 700;
+        text-align: right;
+        padding: 4px 8px;
+        outline: none;
+        letter-spacing: 1px;
+        transition:
+          border-color 0.15s,
+          box-shadow 0.15s;
+      }
+      #countInput:focus {
+        border-color: var(--cyan);
+        box-shadow:
+          0 0 10px rgba(46, 230, 214, 0.35),
+          inset 0 0 6px rgba(46, 230, 214, 0.15);
+      }
+      #countPanel .unit {
+        font-size: 10px;
+        color: var(--text-dim);
+        letter-spacing: 2px;
+      }
+      #countPanel .hint {
+        margin-top: 6px;
+        font-size: 9px;
+        color: var(--text-dim);
+        letter-spacing: 0.5px;
+        line-height: 1.5;
+      }
+      #countPanel .hint b {
+        color: var(--magenta);
+        font-weight: 500;
+      }
+      .panel .hint b {
+        color: var(--magenta);
+        font-weight: 500;
+      }
+
+      /* --- псевдокурсор: захват / статус, снизу слева --- */
+      /* временно скрыто по запросу — функционал остаётся в JS, просто не показывается */
+      #lockPanel {
+        bottom: 18px;
+        left: 18px;
+        display: none;
+      }
+      #lockPanel .hint {
+        margin-top: 6px;
+        font-size: 9px;
+        color: var(--text-dim);
+        letter-spacing: 0.5px;
+        line-height: 1.5;
+        max-width: 190px;
+      }
+      #lockBtn {
+        background: rgba(0, 0, 0, 0.35);
+        border: 1px solid var(--line-bright);
+        color: var(--text-bright);
+        font-family: "Orbitron", monospace;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 2px;
+        text-transform: uppercase;
+        padding: 6px 14px;
+        cursor: pointer;
+        transition:
+          border-color 0.15s,
+          box-shadow 0.15s,
+          color 0.15s;
+      }
+      #lockBtn:hover {
+        border-color: var(--cyan);
+        box-shadow: 0 0 10px rgba(46, 230, 214, 0.3);
+      }
+      #lockBtn.engaged {
+        border-color: #ffd23f;
+        color: #ffd23f;
+        box-shadow: 0 0 10px rgba(255, 210, 63, 0.35);
+      }
+      #lockStatus {
+        margin-top: 6px;
+        font-size: 9px;
+        letter-spacing: 1px;
+        color: var(--text-dim);
+      }
+      #lockStatus b {
+        color: #ffd23f;
+        font-weight: 500;
+      }
+
+      /* custom cursor mark */
+      #cursorMark {
+        position: fixed;
+        width: 22px;
+        height: 22px;
+        z-index: 8;
+        pointer-events: none;
+        transform: translate(-50%, -50%);
+        border: 1px solid rgba(46, 230, 214, 0.55);
+        border-radius: 50%;
+        transition:
+          width 0.12s,
+          height 0.12s,
+          border-color 0.12s;
+      }
+      #cursorMark::before,
+      #cursorMark::after {
+        content: "";
+        position: absolute;
+        background: rgba(46, 230, 214, 0.65);
+      }
+      #cursorMark::before {
+        left: 50%;
+        top: -5px;
+        width: 1px;
+        height: 6px;
+        transform: translateX(-50%);
+      }
+      #cursorMark::after {
+        top: 50%;
+        left: -5px;
+        width: 6px;
+        height: 1px;
+        transform: translateY(-50%);
+      }
+      #cursorMark.active {
+        width: 14px;
+        height: 14px;
+        border-color: var(--magenta);
+      }
+      #cursorMark.active::before,
+      #cursorMark.active::after {
+        background: var(--magenta);
+      }
+      #cursorMark.locked {
+        border-color: #ffd23f;
+        border-style: dashed;
+      }
+      #cursorMark.locked::before,
+      #cursorMark.locked::after {
+        background: #ffd23f;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="field"></canvas>
+    <div class="atmosphere"></div>
+    <div id="cursorMark"></div>
+
+    <div class="panel" id="fpsPanel">
+      <div class="bl"></div>
+      <div class="br"></div>
+      <div class="eyebrow">// sys.framerate</div>
+      <div id="fpsValue">--<span>fps</span></div>
+      <div id="particleReadout">active: <b id="activeCount">0</b></div>
+    </div>
+
+    <div class="panel" id="countPanel">
+      <div class="bl"></div>
+      <div class="br"></div>
+      <div class="eyebrow">// density.control</div>
+      <div class="count-input-row">
+        <input id="countInput" type="number" min="1" max="4000" step="10" />
+        <span class="unit">N</span>
+      </div>
+      <div class="hint">
+        удержание <b>ЛКМ</b> — сжатие роя ×3<br />удержание <b>ПКМ</b> — прицел
+        удара
+      </div>
+    </div>
+
+    <div class="panel" id="lockPanel">
+      <div class="bl"></div>
+      <div class="br"></div>
+      <div class="eyebrow">// pseudo.cursor</div>
+      <button id="lockBtn" type="button">Захватить курсор</button>
+      <div id="lockStatus">режим: <b id="lockStatusValue">не активен</b></div>
+      <div class="hint">
+        курсор ОС блокируется, дальше двигается виртуальная точка со своей
+        массой/трением. <b>Esc</b> — выход
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        /* =========================================================
+     ЕДИНЫЙ КОНФИГ — всё настраиваемое поведение системы здесь
+     ========================================================= */
+        const SETTINGS = {
+          particleCount: 420, // начальное количество частиц
+          minCount: 20,
+          maxCount: 4000,
+
+          // визуал частицы
+          particleColor: "#f5fbfb",
+          particleCoreAlpha: 0.95,
+          sizeMin: 1.1, // px, радиус кристаллика
+          sizeMax: 2.6,
+          glowBlur: 9, // сила свечения (canvas shadowBlur)
+          glowColor: "rgba(210,250,250,0.9)",
+          twinkleSpeed: 2.2, // скорость мерцания (радиан/сек, индивид. фаза)
+          twinkleAmount: 0.35, // 0..1 амплитуда мерцания альфы
+
+          // формирование ЗАПОЛНЕННОГО диска вокруг курсора (sunflower/Fibonacci packing)
+          idleRadius: 190, // радиус диска "сферы" в состоянии покоя
+          holdRadiusFactor: 1 / 3, // при зажатом ЛКМ радиус диска *= это (плотность ×3)
+          radiusLerpSpeed: 6, // скорость перехода радиуса покой<->зажатие (1/сек)
+          positionJitter: 3, // случайное дрожание точки внутри диска (px)
+          idleRotationSpeed: 0.22, // рад/сек — медленное вращение узора в покое
+          holdRotationSpeed: 0.9, // рад/сек — вращение узора при зажатом ЛКМ
+
+          // режим вращения диска частиц:
+          //   'circular'  — все частицы вращаются по часовой стрелке
+          //   'reversive' — все частицы вращаются против часовой стрелки
+          //   'reversal'  — концентрические слои вращаются в чередующихся направлениях
+          rotationMode: "reversal",
+          reversalLayers: 16, // на сколько слоёв делится диск в режиме 'reversal'
+
+          // пружинная физика (импульс/инерция/перелёт цели)
+          stiffness: 7.5, // "жёсткость" притяжения к целевой точке (1/сек^2 масштаб)
+          damping: 3.4, // демпфирование скорости (1/сек масштаб)
+          maxSpeed: 7800, // px/sec, ограничение скорости частицы (с запасом под attackDistanceMultiplier)
+          dashKickOnFastMove: 0.55, // доп. импульс частицам при резком рывке мыши (0..1)
+          dashVelocityThreshold: 900, // px/sec скорости курсора, с которой считается "рывок"
+
+          // курсор / поинтер
+          mouseSmoothing: 28, // 1/sec — сглаживание позиции курсора (не даёт телепорт цели)
+
+          // сплочённость роя: при погоне за быстро убегающим курсором форма
+          // распадается — каждая частица тянется к курсору сама по себе;
+          // когда курсор замедляется/останавливается, рой снова собирается в диск
+          cohesionRiseSpeed: 1.1, // 1/сек — как быстро восстанавливается форма в покое
+          cohesionFallSpeed: 7.0, // 1/сек — как быстро форма распадается при погоне
+          scatterJitter: 14, // px — разброс индивидуальной "цели-курсора" при погоне
+          agilityMin: 0.55, // разброс отзывчивости частиц (создаёт асинхронность)
+          agilityMax: 1.65,
+
+          // геймплейная фича "удар": ПКМ зажать -> сместить курсор в сторону вектора
+          // атаки -> отпустить -> часть роя срывается туда рывком, потом возвращается
+          forceHit: 0.5, // доля частиц, участвующих в ударе (0..1)
+          attackMinDragDistance: 10, // px, минимальное смещение курсора, чтобы удар засчитался
+          attackMaxDragDistance: 260, // px, смещение, при котором сила/сужение удара выходят на максимум
+          attackArrowMaxLength: 120, // px, визуальный предел длины стрелки прицеливания
+          attackImpulseStrength: 950, // px/сек, базовая сила импульса удара (до множителя растяжения)
+          attackMinImpulseMult: 0.55, // множитель силы при коротком растяжении линии
+          attackMaxImpulseMult: 2.4, // множитель силы при максимальном растяжении линии — летят дальше
+          attackSpreadAngleWide: Math.PI / 3.2, // рад, разброс направлений при коротком растяжении (широкий конус)
+          attackSpreadAngleNarrow: Math.PI / 22, // рад, разброс при макс. растяжении (узкий, "вытянутая сфера")
+          attackDistanceMultiplier: 3, // множитель дальности полёта частиц при ударе
+          attackArrowColor: "#ff3ec9", // цвет стрелки прицеливания (magenta accent)
+
+          // псевдокурсор (Pointer Lock): реальный курсор ОС блокируется, и вместо
+          // него по экрану двигается виртуальная точка со своей массой/инерцией —
+          // мышь толкает её импульсом, трение гасит, от краёв она отскакивает
+          pseudoCursor: {
+            sensitivity: 16, // px/сек скорости на px "сырого" движения мыши за кадр
+            damping: 3.2, // 1/сек — трение, гасящее дрейф виртуального курсора
+            maxSpeed: 2600, // px/сек, ограничение скорости виртуального курсора
+            edgeBounce: 0.35, // 0..1, упругость отскока от границ экрана
+          },
+
+          // прочее
+          backgroundColor: "#041014",
+        };
+
+        /* ========================================================= */
+
+        const canvas = document.getElementById("field");
+        const ctx = canvas.getContext("2d");
+        let W = (canvas.width = window.innerWidth);
+        let H = (canvas.height = window.innerHeight);
+
+        window.addEventListener("resize", () => {
+          W = canvas.width = window.innerWidth;
+          H = canvas.height = window.innerHeight;
+        });
+
+        // ---- курсор состояние ----
+        const pointer = {
+          x: W / 2,
+          y: H / 2,
+          smoothX: W / 2,
+          smoothY: H / 2,
+          prevSmoothX: W / 2,
+          prevSmoothY: H / 2,
+          speed: 0,
+          down: false,
+          // ПКМ прицеливание "удара"
+          aiming: false,
+          aimAnchorX: 0,
+          aimAnchorY: 0,
+        };
+
+        const cursorMark = document.getElementById("cursorMark");
+
+        // ---- псевдокурсор (Pointer Lock) ----
+        const virtualCursor = { x: W / 2, y: H / 2, vx: 0, vy: 0 };
+        let isLocked = false;
+        let lockInputAccumX = 0,
+          lockInputAccumY = 0;
+
+        const lockBtn = document.getElementById("lockBtn");
+        const lockStatusValue = document.getElementById("lockStatusValue");
+
+        function updateLockUI() {
+          if (isLocked) {
+            lockBtn.textContent = "Отпустить курсор";
+            lockBtn.classList.add("engaged");
+            lockStatusValue.textContent = "захвачен (Esc — выход)";
+            cursorMark.classList.add("locked");
+          } else {
+            lockBtn.textContent = "Захватить курсор";
+            lockBtn.classList.remove("engaged");
+            lockStatusValue.textContent = "не активен";
+            cursorMark.classList.remove("locked");
+          }
+        }
+
+        lockBtn.addEventListener("click", () => {
+          if (!isLocked) {
+            canvas.requestPointerLock();
+          } else {
+            document.exitPointerLock();
+          }
+        });
+
+        document.addEventListener("pointerlockchange", () => {
+          isLocked = document.pointerLockElement === canvas;
+          if (isLocked) {
+            // виртуальный курсор стартует с текущей позиции — без скачка
+            virtualCursor.x = pointer.x;
+            virtualCursor.y = pointer.y;
+            virtualCursor.vx = 0;
+            virtualCursor.vy = 0;
+            lockInputAccumX = 0;
+            lockInputAccumY = 0;
+          }
+          updateLockUI();
+        });
+        document.addEventListener("pointerlockerror", () => {
+          isLocked = false;
+          updateLockUI();
+        });
+
+        window.addEventListener("mousemove", (e) => {
+          if (isLocked) {
+            // курсор ОС заблокирован — приходят только относительные дельты;
+            // саму позицию виртуальной точки интегрирует физика в update()
+            lockInputAccumX += e.movementX || 0;
+            lockInputAccumY += e.movementY || 0;
+            return;
+          }
+          pointer.x = e.clientX;
+          pointer.y = e.clientY;
+          cursorMark.style.left = e.clientX + "px";
+          cursorMark.style.top = e.clientY + "px";
+        });
+        window.addEventListener("mousedown", (e) => {
+          if (e.button === 0) {
+            pointer.down = true;
+            cursorMark.classList.add("active");
+          } else if (e.button === 2) {
+            pointer.aiming = true;
+            // берём текущую (уже вычисленную) позицию курсора — работает одинаково
+            // и для реального указателя, и для псевдокурсора под Pointer Lock
+            pointer.aimAnchorX = pointer.x;
+            pointer.aimAnchorY = pointer.y;
+          }
+        });
+        window.addEventListener("mouseup", (e) => {
+          if (e.button === 0) {
+            pointer.down = false;
+            cursorMark.classList.remove("active");
+          } else if (e.button === 2) {
+            if (pointer.aiming) {
+              const dx = pointer.x - pointer.aimAnchorX;
+              const dy = pointer.y - pointer.aimAnchorY;
+              const dist = Math.hypot(dx, dy);
+              if (dist >= SETTINGS.attackMinDragDistance) {
+                triggerAttack(dx / dist, dy / dist, dist);
+              }
+            }
+            pointer.aiming = false;
+          }
+        });
+        window.addEventListener("contextmenu", (e) => e.preventDefault());
+        window.addEventListener("mouseleave", () => {
+          pointer.down = false;
+          pointer.aiming = false;
+          cursorMark.classList.remove("active");
+        });
+        // touch support (best-effort)
+        window.addEventListener(
+          "touchmove",
+          (e) => {
+            const t = e.touches[0];
+            if (!t) return;
+            pointer.x = t.clientX;
+            pointer.y = t.clientY;
+            cursorMark.style.left = t.clientX + "px";
+            cursorMark.style.top = t.clientY + "px";
+          },
+          { passive: true },
+        );
+        window.addEventListener(
+          "touchstart",
+          () => {
+            pointer.down = true;
+            cursorMark.classList.add("active");
+          },
+          { passive: true },
+        );
+        window.addEventListener(
+          "touchend",
+          () => {
+            pointer.down = false;
+            cursorMark.classList.remove("active");
+          },
+          { passive: true },
+        );
+
+        // ---- текущий радиус диска (плавно интерполируется покой <-> сжатие) ----
+        let currentRadius = SETTINGS.idleRadius;
+        let diskAngleOffset = 0;
+        let cohesion = 1; // 0 = рой распался и гонится за курсором вразнобой, 1 = собран в форму
+
+        // золотой угол — даёт равномерную заливку диска без "спиц" (sunflower packing)
+        const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
+
+        // направление вращения частицы (+1 по часовой, -1 против) согласно SETTINGS.rotationMode
+        function rotationDirection(p) {
+          switch (SETTINGS.rotationMode) {
+            case "circular":
+              return 1;
+            case "reversive":
+              return -1;
+            case "reversal":
+            default: {
+              const layer = Math.min(
+                SETTINGS.reversalLayers - 1,
+                Math.floor(p.radiusFrac * SETTINGS.reversalLayers),
+              );
+              return layer % 2 === 0 ? 1 : -1;
+            }
+          }
+        }
+
+        // ---- частицы ----
+        class Particle {
+          constructor(rank, total) {
+            this.jitterX = (Math.random() * 2 - 1) * SETTINGS.positionJitter;
+            this.jitterY = (Math.random() * 2 - 1) * SETTINGS.positionJitter;
+            this.setRank(rank, total);
+            this.x =
+              pointer.x +
+              Math.cos(this.angle) * currentRadius * this.radiusFrac;
+            this.y =
+              pointer.y +
+              Math.sin(this.angle) * currentRadius * this.radiusFrac;
+            this.vx = 0;
+            this.vy = 0;
+            this.size =
+              SETTINGS.sizeMin +
+              Math.random() * (SETTINGS.sizeMax - SETTINGS.sizeMin);
+            this.twinklePhase = Math.random() * Math.PI * 2;
+            this.agility =
+              SETTINGS.agilityMin +
+              Math.random() * (SETTINGS.agilityMax - SETTINGS.agilityMin);
+            this.scatterX = (Math.random() * 2 - 1) * SETTINGS.scatterJitter;
+            this.scatterY = (Math.random() * 2 - 1) * SETTINGS.scatterJitter;
+          }
+          // rank/total определяют место частицы в узоре подсолнуха: заполняет ВЕСЬ диск,
+          // не только его край. radiusFrac растёт как sqrt(rank) -> равномерная плотность по площади.
+          setRank(rank, total) {
+            this.angle = rank * GOLDEN_ANGLE;
+            this.radiusFrac = Math.sqrt((rank + 0.5) / total);
+          }
+        }
+
+        let particles = [];
+
+        function spawnParticles(target) {
+          target = Math.max(
+            SETTINGS.minCount,
+            Math.min(SETTINGS.maxCount, target | 0),
+          );
+          const current = particles.length;
+          if (target > current) {
+            for (let i = current; i < target; i++) {
+              particles.push(new Particle(i, target));
+            }
+          } else if (target < current) {
+            particles.length = target;
+          }
+          reindexRanks();
+        }
+
+        // заново назначаем ранги всем частицам диска (при изменении числа частиц)
+        function reindexRanks() {
+          const n = particles.length;
+          for (let i = 0; i < n; i++) {
+            particles[i].setRank(i, n);
+          }
+        }
+
+        spawnParticles(SETTINGS.particleCount);
+
+        // растяжение линии прицела -> сила импульса (дальше летят) и сужение конуса
+        // (вместо сферы удар превращается в вытянутый "плевок" частиц)
+        function attackParamsForDrag(dist) {
+          const span =
+            SETTINGS.attackMaxDragDistance - SETTINGS.attackMinDragDistance;
+          const t =
+            span > 0
+              ? Math.max(
+                  0,
+                  Math.min(1, (dist - SETTINGS.attackMinDragDistance) / span),
+                )
+              : 1;
+          return {
+            impulseMult:
+              SETTINGS.attackMinImpulseMult +
+              (SETTINGS.attackMaxImpulseMult - SETTINGS.attackMinImpulseMult) *
+                t,
+            spreadAngle:
+              SETTINGS.attackSpreadAngleWide +
+              (SETTINGS.attackSpreadAngleNarrow -
+                SETTINGS.attackSpreadAngleWide) *
+                t,
+          };
+        }
+
+        // "удар": часть роя (forceHit) получает импульс скорости вдоль вектора (nx, ny) —
+        // дальше их возврат к рою полностью обеспечивает уже существующая пружинная физика
+        const attackIndexPool = [];
+        function triggerAttack(nx, ny, dist) {
+          const n = particles.length;
+          const hitCount = Math.min(n, Math.round(n * SETTINGS.forceHit));
+          if (hitCount <= 0) return;
+
+          const { impulseMult, spreadAngle } = attackParamsForDrag(dist);
+
+          // переиспользуемый пул индексов + частичный Фишер-Йетс: выбор hitCount
+          // уникальных частиц за O(n), без риска зависания при forceHit близком к 1
+          if (attackIndexPool.length !== n) {
+            attackIndexPool.length = n;
+            for (let i = 0; i < n; i++) attackIndexPool[i] = i;
+          }
+          for (let i = 0; i < hitCount; i++) {
+            const j = i + Math.floor(Math.random() * (n - i));
+            const tmp = attackIndexPool[i];
+            attackIndexPool[i] = attackIndexPool[j];
+            attackIndexPool[j] = tmp;
+          }
+
+          for (let i = 0; i < hitCount; i++) {
+            const p = particles[attackIndexPool[i]];
+            const spread = (Math.random() - 0.5) * spreadAngle;
+            const cosA = Math.cos(spread),
+              sinA = Math.sin(spread);
+            const rx = nx * cosA - ny * sinA;
+            const ry = nx * sinA + ny * cosA;
+            const mag =
+              SETTINGS.attackImpulseStrength *
+              impulseMult *
+              SETTINGS.attackDistanceMultiplier *
+              (0.7 + Math.random() * 0.6);
+            p.vx += rx * mag;
+            p.vy += ry * mag;
+          }
+        }
+
+        // ---- UI: инпут количества частиц ----
+        const countInput = document.getElementById("countInput");
+        countInput.value = SETTINGS.particleCount;
+        countInput.min = SETTINGS.minCount;
+        countInput.max = SETTINGS.maxCount;
+
+        let inputDebounce = null;
+        countInput.addEventListener("input", () => {
+          clearTimeout(inputDebounce);
+          inputDebounce = setTimeout(() => {
+            let v = parseInt(countInput.value, 10);
+            if (isNaN(v)) return;
+            v = Math.max(SETTINGS.minCount, Math.min(SETTINGS.maxCount, v));
+            spawnParticles(v);
+          }, 80);
+        });
+
+        // ---- FPS счётчик ----
+        const fpsValueEl = document.getElementById("fpsValue");
+        const activeCountEl = document.getElementById("activeCount");
+        let fpsFrames = 0,
+          fpsAccum = 0,
+          fpsDisplay = 0;
+
+        // ---- главный цикл ----
+        let lastTime = performance.now();
+
+        function frame(now) {
+          let dt = (now - lastTime) / 1000;
+          lastTime = now;
+          dt = Math.min(dt, 0.05); // защита от скачков (смена вкладки и т.п.)
+
+          update(dt);
+          render(dt);
+
+          fpsFrames++;
+          fpsAccum += dt;
+          if (fpsAccum >= 0.5) {
+            fpsDisplay = Math.round(fpsFrames / fpsAccum);
+            fpsFrames = 0;
+            fpsAccum = 0;
+            fpsValueEl.innerHTML = fpsDisplay + "<span>fps</span>";
+            activeCountEl.textContent = particles.length;
+          }
+
+          requestAnimationFrame(frame);
+        }
+
+        function update(dt) {
+          // псевдокурсор: под Pointer Lock реальная позиция мыши не приходит —
+          // вместо этого копим импульс из movementX/Y и двигаем виртуальную точку
+          // как отдельное тело со своей массой (трение + отскок от краёв экрана)
+          if (isLocked) {
+            const pc = SETTINGS.pseudoCursor;
+            virtualCursor.vx += lockInputAccumX * pc.sensitivity;
+            virtualCursor.vy += lockInputAccumY * pc.sensitivity;
+            lockInputAccumX = 0;
+            lockInputAccumY = 0;
+
+            const dampFactor = Math.exp(-pc.damping * dt);
+            virtualCursor.vx *= dampFactor;
+            virtualCursor.vy *= dampFactor;
+
+            const vsp = Math.hypot(virtualCursor.vx, virtualCursor.vy);
+            if (vsp > pc.maxSpeed) {
+              const s = pc.maxSpeed / vsp;
+              virtualCursor.vx *= s;
+              virtualCursor.vy *= s;
+            }
+
+            virtualCursor.x += virtualCursor.vx * dt;
+            virtualCursor.y += virtualCursor.vy * dt;
+
+            const pad = 4;
+            if (virtualCursor.x < pad) {
+              virtualCursor.x = pad;
+              virtualCursor.vx *= -pc.edgeBounce;
+            }
+            if (virtualCursor.x > W - pad) {
+              virtualCursor.x = W - pad;
+              virtualCursor.vx *= -pc.edgeBounce;
+            }
+            if (virtualCursor.y < pad) {
+              virtualCursor.y = pad;
+              virtualCursor.vy *= -pc.edgeBounce;
+            }
+            if (virtualCursor.y > H - pad) {
+              virtualCursor.y = H - pad;
+              virtualCursor.vy *= -pc.edgeBounce;
+            }
+
+            pointer.x = virtualCursor.x;
+            pointer.y = virtualCursor.y;
+            cursorMark.style.left = virtualCursor.x + "px";
+            cursorMark.style.top = virtualCursor.y + "px";
+          }
+
+          // сглаженная позиция курсора (цель кольца) + вычисление скорости рывка
+          const smoothFactor = 1 - Math.exp(-SETTINGS.mouseSmoothing * dt);
+          pointer.prevSmoothX = pointer.smoothX;
+          pointer.prevSmoothY = pointer.smoothY;
+          pointer.smoothX += (pointer.x - pointer.smoothX) * smoothFactor;
+          pointer.smoothY += (pointer.y - pointer.smoothY) * smoothFactor;
+
+          const dxm = pointer.smoothX - pointer.prevSmoothX;
+          const dym = pointer.smoothY - pointer.prevSmoothY;
+          pointer.speed = dt > 0 ? Math.hypot(dxm, dym) / dt : 0;
+
+          // целевой радиус кольца: покой vs зажатое ЛКМ (density x3)
+          const targetRadius = pointer.down
+            ? SETTINGS.idleRadius * SETTINGS.holdRadiusFactor
+            : SETTINGS.idleRadius;
+          const radiusFactor = 1 - Math.exp(-SETTINGS.radiusLerpSpeed * dt);
+          currentRadius += (targetRadius - currentRadius) * radiusFactor;
+
+          // медленное вращение "сферы"
+          const rotSpeed = pointer.down
+            ? SETTINGS.holdRotationSpeed
+            : SETTINGS.idleRotationSpeed;
+          diskAngleOffset += rotSpeed * dt;
+
+          // рывок мыши даёт дополнительный импульс-кик всем частицам в направлении движения
+          // (подавляется во время прицеливания ПКМ — рой не должен дёргаться от наводки)
+          let kickX = 0,
+            kickY = 0;
+          if (
+            !pointer.aiming &&
+            pointer.speed > SETTINGS.dashVelocityThreshold &&
+            dt > 0
+          ) {
+            const nx = dxm / (Math.hypot(dxm, dym) || 1);
+            const ny = dym / (Math.hypot(dxm, dym) || 1);
+            const kickStrength =
+              Math.min(pointer.speed / SETTINGS.dashVelocityThreshold, 4) *
+              SETTINGS.dashKickOnFastMove;
+            kickX = nx * kickStrength * 120;
+            kickY = ny * kickStrength * 120;
+          }
+
+          // сплочённость роя: курсор убегает быстро -> форма распадается (cohesion -> 0),
+          // курсор замедлился/встал -> рой снова собирается в диск (cohesion -> 1)
+          // во время прицеливания состояние заморожено — рой просто держит текущую форму
+          if (!pointer.aiming) {
+            const cohesionTarget =
+              pointer.speed > SETTINGS.dashVelocityThreshold ? 0 : 1;
+            const cohesionRate =
+              cohesionTarget < cohesion
+                ? SETTINGS.cohesionFallSpeed
+                : SETTINGS.cohesionRiseSpeed;
+            cohesion +=
+              (cohesionTarget - cohesion) * (1 - Math.exp(-cohesionRate * dt));
+          }
+
+          // пока зажата ПКМ, рой перестаёт следовать за курсором — центр формации
+          // фиксируется в точке, где был взят прицел (aimAnchor)
+          const followX = pointer.aiming ? pointer.aimAnchorX : pointer.smoothX;
+          const followY = pointer.aiming ? pointer.aimAnchorY : pointer.smoothY;
+
+          for (let i = 0; i < particles.length; i++) {
+            const p = particles[i];
+            const a = p.angle + diskAngleOffset * rotationDirection(p);
+            const r = currentRadius * p.radiusFrac;
+
+            // цель А: место частицы в собранной "сфере"
+            const formX = followX + Math.cos(a) * r + p.jitterX;
+            const formY = followY + Math.sin(a) * r + p.jitterY;
+            // цель Б: частица просто тянется прямо к курсору, разрозненно (при погоне)
+            const chaseX = followX + p.scatterX;
+            const chaseY = followY + p.scatterY;
+            // итоговая цель — смешение по cohesion
+            const tx = chaseX + (formX - chaseX) * cohesion;
+            const ty = chaseY + (formY - chaseY) * cohesion;
+
+            // пружина: сила = stiffness * (target - pos) - damping * velocity
+            // agility даёт каждой частице свой темп реакции -> асинхронность, разрозненность
+            const fx =
+              (tx - p.x) * SETTINGS.stiffness * p.agility -
+              p.vx * SETTINGS.damping;
+            const fy =
+              (ty - p.y) * SETTINGS.stiffness * p.agility -
+              p.vy * SETTINGS.damping;
+
+            p.vx += fx * dt + kickX * dt;
+            p.vy += fy * dt + kickY * dt;
+
+            const sp = Math.hypot(p.vx, p.vy);
+            if (sp > SETTINGS.maxSpeed) {
+              const s = SETTINGS.maxSpeed / sp;
+              p.vx *= s;
+              p.vy *= s;
+            }
+
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+
+            p.twinklePhase += SETTINGS.twinkleSpeed * dt;
+          }
+        }
+
+        function render() {
+          // полная очистка кадра — без "хвостов"/смазывания
+          ctx.clearRect(0, 0, W, H);
+          ctx.fillStyle = SETTINGS.backgroundColor;
+          ctx.fillRect(0, 0, W, H);
+
+          // частицы
+          for (let i = 0; i < particles.length; i++) {
+            const p = particles[i];
+            const twinkle =
+              1 -
+              SETTINGS.twinkleAmount * (0.5 + 0.5 * Math.sin(p.twinklePhase));
+            const alpha = SETTINGS.particleCoreAlpha * twinkle;
+
+            ctx.save();
+            ctx.shadowBlur = SETTINGS.glowBlur;
+            ctx.shadowColor = SETTINGS.glowColor;
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = SETTINGS.particleColor;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+
+          // стрелка прицеливания "удара" (ПКМ зажата)
+          if (pointer.aiming) {
+            const dx = pointer.x - pointer.aimAnchorX;
+            const dy = pointer.y - pointer.aimAnchorY;
+            const dist = Math.hypot(dx, dy);
+            if (dist > 1) {
+              const len = Math.min(dist, SETTINGS.attackArrowMaxLength);
+              const nx = dx / dist,
+                ny = dy / dist;
+              const ex = pointer.aimAnchorX + nx * len;
+              const ey = pointer.aimAnchorY + ny * len;
+              const angle = Math.atan2(ny, nx);
+              const headLen = 12;
+
+              ctx.save();
+              ctx.strokeStyle = SETTINGS.attackArrowColor;
+              ctx.fillStyle = SETTINGS.attackArrowColor;
+              ctx.shadowColor = SETTINGS.attackArrowColor;
+              ctx.shadowBlur = 14;
+              ctx.lineWidth = 2;
+              ctx.globalAlpha =
+                0.4 + 0.5 * Math.min(dist / SETTINGS.attackMinDragDistance, 1);
+
+              ctx.beginPath();
+              ctx.moveTo(pointer.aimAnchorX, pointer.aimAnchorY);
+              ctx.lineTo(ex, ey);
+              ctx.stroke();
+
+              // конус разброса — визуально показывает, как растяжение линии сужает вектор удара
+              const { spreadAngle } = attackParamsForDrag(dist);
+              const coneLen = len * 0.92;
+              const leftAngle = angle - spreadAngle / 2;
+              const rightAngle = angle + spreadAngle / 2;
+              ctx.globalAlpha *= 0.4;
+              ctx.lineWidth = 1;
+              ctx.beginPath();
+              ctx.moveTo(pointer.aimAnchorX, pointer.aimAnchorY);
+              ctx.lineTo(
+                pointer.aimAnchorX + Math.cos(leftAngle) * coneLen,
+                pointer.aimAnchorY + Math.sin(leftAngle) * coneLen,
+              );
+              ctx.moveTo(pointer.aimAnchorX, pointer.aimAnchorY);
+              ctx.lineTo(
+                pointer.aimAnchorX + Math.cos(rightAngle) * coneLen,
+                pointer.aimAnchorY + Math.sin(rightAngle) * coneLen,
+              );
+              ctx.stroke();
+              ctx.globalAlpha /= 0.4;
+
+              ctx.beginPath();
+              ctx.moveTo(ex, ey);
+              ctx.lineTo(
+                ex - headLen * Math.cos(angle - Math.PI / 7),
+                ey - headLen * Math.sin(angle - Math.PI / 7),
+              );
+              ctx.lineTo(
+                ex - headLen * Math.cos(angle + Math.PI / 7),
+                ey - headLen * Math.sin(angle + Math.PI / 7),
+              );
+              ctx.closePath();
+              ctx.fill();
+
+              ctx.beginPath();
+              ctx.arc(
+                pointer.aimAnchorX,
+                pointer.aimAnchorY,
+                3,
+                0,
+                Math.PI * 2,
+              );
+              ctx.fill();
+              ctx.restore();
+            }
+          }
+        }
+
+        requestAnimationFrame(frame);
+      })();
+    </script>
+  </body>
+</html>
