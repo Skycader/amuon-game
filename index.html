@@ -224,7 +224,7 @@
         <span class="unit">N</span>
       </div>
       <div class="hint">
-        <b>ЛКМ</b> — уплотнение роя<br />
+        <b>ЛКМ</b> — спринт<br />
         <b>ПКМ</b> — прицел удара
       </div>
     </div>
@@ -235,9 +235,10 @@
       <div class="eyebrow">// controls</div>
       <div class="hint">
         <b>A/D</b> или стрелки — бег<br />
-        <b>Shift</b> — спринт (рой как при ЛКМ)<br />
+        <b>ЛКМ</b> / <b>Shift</b> — спринт<br />
         курсор — куда смотрит / прыгает<br />
         <b>SPACE</b> — заряд, отпусти — прыжок по прицелу<br />
+        <b>SPACE</b> в падении — парашют / планирование<br />
         <b>S</b> / ↓ — спрыгнуть с крыши
       </div>
     </div>
@@ -260,14 +261,16 @@
 
           // рой — круг вокруг персонажа
           idleRadius: 72,
-          holdRadiusFactor: 0.22, // ЛКМ/спринт: сильное сжатие
-          densifyCoreFactor: 0.12, // cling — почти внутри силуэта
+          holdRadiusFactor: 0.08, // спринт: рой почти точка (позиции вручную в теле)
+          densifyCoreFactor: 0.08,
+          densifyInSpeed: 3.2, // плавный вход в тело (~0.9с)
+          densifyOutSpeed: 4.0,
           chargeRadiusMin: 0.22, // сжатие роя у ног в момент прыжка / удержания
           radiusLerpSpeed: 8,
-          densifyRadiusLerp: 22, // быстрее сжимается при ЛКМ/спринте
+          densifyRadiusLerp: 10,
           positionJitter: 2.5,
           idleRotationSpeed: 0.35,
-          holdRotationSpeed: 1.1, // быстрее крутится при ЛКМ / бусте
+          holdRotationSpeed: 1.15,
           rotationMode: "reversal",
           reversalLayers: 12,
 
@@ -279,16 +282,14 @@
           scatterJitter: 10,
           agilityMin: 0.6,
           agilityMax: 1.5,
-          // подхват скорости героя, чтобы рой не отставал на спринте
-          densifyCatchUp: 22,
+          densifyCatchUp: 14,
 
           // прыжок-рогатка: при полном заряде 90% на земле, 10% с героем
           slingStayAtFullCharge: 0.9,
 
-          // доли роя в ОДНОМ облаке (не отдельные кольца):
-          // cling/escort — те же точки диска, но сильнее «липнут» к форме
-          clingFrac: 0.14, // ядро у/внутри тела
-          escortFrac: 0.28, // плотная оболочка вокруг
+          // доли роя в ОДНОМ облаке (не отдельные кольца)
+          clingFrac: 0.14,
+          escortFrac: 0.28,
 
           // удар ПКМ — импульс скорости, пружина тянет обратно
           forceHit: 0.5,
@@ -314,6 +315,22 @@
             jumpMax: 1180,
             chargeTime: 0.5,
             airControl: 0.55,
+          },
+
+          // SPACE в падении — амюоны как парашют
+          parachute: {
+            deployVy: 60,
+            gravityScale: 0.18,
+            fallDrag: 7.5,
+            maxFallSpeed: 120,
+            glideAccel: 520,
+            glideMax: 340,
+            airFriction: 1.8,
+            canopyRadius: 96,
+            canopyLift: 52,
+            formTime: 1, // сек до полного купола (smoothstep)
+            closeSpeed: 4, // сворачивание при отпускании SPACE
+            spinSpeed: 1.35, // вращение купола, пока раскрыт
           },
 
           // 1px = character.height_m / character.height_px
@@ -376,6 +393,10 @@
         let wasAirborne = false;
         let dropWasDown = false;
         let dropThrough = 0; // сек игнора one-way платформ после S
+        let chuteOpen = 0; // 0..1 визуал/физика
+        let chuteTimer = 0; // сек удержания SPACE в падении
+        let parachuting = false;
+        let densifyBlend = 0; // 0..1 плавное втягивание в тело на спринте
 
         const pointer = {
           screenX: 0,
@@ -959,15 +980,15 @@
           if (keys.right) ix += 1;
           // facing задаёт курсор; A/D только двигают
 
-          const moveSpeed =
-            ch.speed * (keys.sprint ? ch.sprintMult : 1);
+          const sprinting = pointer.down || keys.sprint;
+          const moveSpeed = ch.speed * (sprinting ? ch.sprintMult : 1);
           const targetVx = ix * moveSpeed;
 
-          // В воздухе НЕ тянем vx к 0 — иначе парабола «ломается» и герой падает раньше дуги.
-          // Заряд SPACE не мешает бегу — можно целиться на ходу.
+          // В воздухе НЕ тянем vx к 0 — иначе парабола «ломается».
+          // При парашюте горизонталь ниже отдельно.
           if (player.onGround) {
             player.vx += (targetVx - player.vx) * Math.min(1, 14 * dt);
-          } else if (ix !== 0) {
+          } else if (ix !== 0 && chuteOpen < 0.08) {
             player.vx += ix * moveSpeed * ch.airControl * 2.2 * dt;
           }
 
@@ -1009,6 +1030,7 @@
             player.onGround = false;
             wasAirborne = true;
             jumpCharge = 0;
+            chuteOpen = 0;
           }
           if (!keys.jump && player.onGround) jumpCharge = 0;
           jumpWasDown = keys.jump;
@@ -1023,8 +1045,47 @@
           dropWasDown = keys.down;
           if (dropThrough > 0) dropThrough -= dt;
 
-          // баллистика: постоянный g, vx не гасим
-          player.vy += ch.gravity * dt;
+          // парашют: SPACE в падении — купол за formTime сек (плавный smoothstep)
+          const chute = SETTINGS.parachute;
+          parachuting =
+            !player.onGround && keys.jump && player.vy > chute.deployVy;
+          if (player.onGround) {
+            chuteTimer = 0;
+            chuteOpen = 0;
+          } else if (parachuting) {
+            chuteTimer = Math.min(chute.formTime, chuteTimer + dt);
+            const u = Math.min(1, chuteTimer / chute.formTime);
+            // smoothstep: плавно разогнаться и мягко дойти до 1 за ~1с
+            chuteOpen = u * u * (3 - 2 * u);
+          } else {
+            chuteTimer = Math.max(0, chuteTimer - dt * chute.closeSpeed);
+            const u = Math.min(1, chuteTimer / chute.formTime);
+            chuteOpen = u * u * (3 - 2 * u);
+          }
+
+          if (chuteOpen > 0.05 && !player.onGround) {
+            recallSwarm();
+            player.vy += ch.gravity * chute.gravityScale * dt;
+            if (player.vy > 0) {
+              player.vy *= Math.exp(-chute.fallDrag * chuteOpen * dt);
+              player.vy = Math.min(
+                player.vy,
+                chute.maxFallSpeed / Math.max(0.4, chuteOpen),
+              );
+            }
+            if (ix !== 0) {
+              player.vx += ix * chute.glideAccel * chuteOpen * dt;
+            } else {
+              player.vx *= Math.exp(-chute.airFriction * chuteOpen * dt);
+            }
+            player.vx += Math.cos(player.aimAngle) * 160 * chuteOpen * dt;
+            const gMax = chute.glideMax * (0.55 + 0.45 * chuteOpen);
+            if (Math.abs(player.vx) > gMax) {
+              player.vx = Math.sign(player.vx) * gMax;
+            }
+          } else {
+            player.vy += ch.gravity * dt;
+          }
 
           player.x += player.vx * dt;
           player.x = Math.max(8, Math.min(WORLD_W - player.w - 8, player.x));
@@ -1182,35 +1243,57 @@
 
         function updateSwarm(dt) {
           const charging = keys.jump && player.onGround && jumpCharge > 0.01;
-          // Shift-спринт уплотняет рой так же, как ЛКМ
-          const densify = pointer.down || keys.sprint;
+          const densifyHeld = pointer.down || keys.sprint;
+          const chute = SETTINGS.parachute;
+          const underChute = chuteOpen > 0.08;
           const feet = feetPos();
           const bodyX = player.x + player.w / 2;
           const bodyY = player.y + player.h * 0.35;
+          const headY = player.y + 4;
           const speed = Math.hypot(player.vx, player.vy);
+
+          // плавный blend 0→1: цели едут из облака в тело, без рывка
+          const densifyWant = densifyHeld && !underChute ? 1 : 0;
+          const densifyRate = densifyWant
+            ? SETTINGS.densifyInSpeed
+            : SETTINGS.densifyOutSpeed;
+          densifyBlend +=
+            (densifyWant - densifyBlend) *
+            (1 - Math.exp(-densifyRate * dt));
+          const dBlend = densifyBlend;
+          const densify = dBlend > 0.02;
 
           let targetScale = 1;
           if (charging) {
             targetScale = 1 - (1 - SETTINGS.chargeRadiusMin) * jumpCharge;
+          } else if (underChute) {
+            targetScale =
+              (chute.canopyRadius / SETTINGS.idleRadius) *
+              (0.45 + 0.55 * chuteOpen);
           }
-          if (densify) targetScale *= SETTINGS.holdRadiusFactor;
+          if (densify && !underChute) {
+            targetScale *=
+              1 - (1 - SETTINGS.holdRadiusFactor) * dBlend;
+          }
 
-          const radiusLerp = densify
-            ? SETTINGS.densifyRadiusLerp
-            : SETTINGS.radiusLerpSpeed;
+          const radiusLerp = underChute
+            ? 14
+            : densify
+              ? SETTINGS.densifyRadiusLerp
+              : SETTINGS.radiusLerpSpeed;
           const radiusFactor = 1 - Math.exp(-radiusLerp * dt);
           currentRadiusScale +=
             (targetScale - currentRadiusScale) * radiusFactor;
 
-          const rotSpeed =
-            charging || densify
+          const rotSpeed = underChute
+            ? chute.spinSpeed * (0.55 + 0.45 * chuteOpen)
+            : charging || densify
               ? SETTINGS.holdRotationSpeed
               : SETTINGS.idleRotationSpeed;
           diskAngleOffset += rotSpeed * dt;
 
-          // при ЛКМ/спринте облако не «тянется» хвостом; иначе orbit отстаёт на беге
           const cohesionTarget =
-            densify || charging ? 1 : speed > 420 ? 0.28 : 1;
+            densify || charging || underChute ? 1 : speed > 420 ? 0.28 : 1;
           const cohesionRate =
             cohesionTarget < cohesion
               ? SETTINGS.cohesionFallSpeed
@@ -1219,15 +1302,14 @@
             (cohesionTarget - cohesion) * (1 - Math.exp(-cohesionRate * dt));
 
           const r = SETTINGS.idleRadius * currentRadiusScale;
-          const coreR =
-            SETTINGS.idleRadius *
-            SETTINGS.densifyCoreFactor *
-            Math.min(1, currentRadiusScale / Math.max(0.05, SETTINGS.holdRadiusFactor));
 
           let leadX, leadY;
           if (charging) {
             leadX = feet.x;
             leadY = feet.y;
+          } else if (underChute) {
+            leadX = bodyX;
+            leadY = headY - chute.canopyLift * chuteOpen;
           } else if (pointer.aiming) {
             leadX = pointer.aimAnchorX;
             leadY = pointer.aimAnchorY;
@@ -1236,9 +1318,11 @@
             leadY = bodyY;
           }
 
-          const catchK = densify
+          const catchK = underChute
             ? Math.min(1, SETTINGS.densifyCatchUp * dt)
-            : 0;
+            : densify
+              ? Math.min(1, SETTINGS.densifyCatchUp * dBlend * dt)
+              : 0;
 
           for (let i = 0; i < particles.length; i++) {
             const p = particles[i];
@@ -1246,48 +1330,109 @@
 
             let tx, ty, stiff;
 
-            if (p.mode === "ground") {
+            if (p.mode === "ground" && !underChute) {
               tx = p.homeX;
               ty = p.homeY;
               stiff = SETTINGS.stiffness * 0.55;
             } else {
+              if (underChute && p.mode === "ground") p.mode = "follow";
+
               const a = p.angle + diskAngleOffset * rotationDirection(p);
-              const formX =
-                leadX + Math.cos(a) * r * p.radiusFrac + p.jitterX;
-              const formY =
-                leadY + Math.sin(a) * r * p.radiusFrac + p.jitterY;
 
-              if (densify && p.role === "cling") {
-                // ядро — внутри/на силуэте, без лага
-                const jr = coreR * (0.15 + p.radiusFrac * 0.85);
-                tx = bodyX + Math.cos(a) * jr * 0.55 + p.jitterX * 0.15;
-                ty = bodyY + Math.sin(a) * jr * 0.7 + p.jitterY * 0.15;
-                stiff = SETTINGS.stiffness * 9.5;
-              } else if (densify && p.role === "escort") {
-                tx = formX;
-                ty = formY;
-                stiff = SETTINGS.stiffness * 5.5;
-              } else if (p.role === "cling") {
-                tx = formX;
-                ty = formY;
-                stiff = SETTINGS.stiffness * 3.2;
-              } else if (p.role === "escort") {
-                tx = formX;
-                ty = formY;
-                stiff = SETTINGS.stiffness * 2.0;
+              if (underChute) {
+                const u = Math.cos(a) * p.radiusFrac;
+                const v = Math.sin(a) * p.radiusFrac;
+                const spread = r * (0.8 + 0.2 * chuteOpen);
+                const dome =
+                  Math.abs(v) * spread * 0.18 +
+                  (u * u + v * v) * spread * 0.12;
+                const wave =
+                  Math.sin(a * 3 + diskAngleOffset * 2) * 4 * chuteOpen;
+                if (p.role === "cling") {
+                  tx = bodyX + u * spread * 0.22 + p.jitterX * 0.2;
+                  ty =
+                    headY -
+                    chute.canopyLift * chuteOpen * 0.35 +
+                    Math.abs(v) * 8 +
+                    wave * 0.35 +
+                    p.jitterY * 0.2;
+                  stiff = SETTINGS.stiffness * (4.5 + 2.5 * chuteOpen);
+                } else {
+                  tx = leadX + u * spread + p.jitterX * 0.4;
+                  ty =
+                    leadY +
+                    dome +
+                    wave -
+                    (1 - p.radiusFrac) * 10 * chuteOpen +
+                    p.jitterY * 0.35;
+                  stiff = SETTINGS.stiffness * (3.6 + 2.2 * chuteOpen);
+                }
               } else {
-                const chaseX = leadX + p.scatterX;
-                const chaseY = leadY + p.scatterY;
-                tx = chaseX + (formX - chaseX) * cohesion;
-                ty = chaseY + (formY - chaseY) * cohesion;
-                stiff = SETTINGS.stiffness * (charging || densify ? 3.2 : 0.75);
-              }
+                // обычная форма облака
+                const formX =
+                  leadX + Math.cos(a) * r * p.radiusFrac + p.jitterX;
+                const formY =
+                  leadY + Math.sin(a) * r * p.radiusFrac + p.jitterY;
 
-              if (charging) stiff *= 1.15;
-              if (densify) stiff *= 1.55;
+                let cloudX, cloudY, cloudStiff;
+                if (p.role === "cling") {
+                  cloudX = formX;
+                  cloudY = formY;
+                  cloudStiff = SETTINGS.stiffness * 3.2;
+                } else if (p.role === "escort") {
+                  cloudX = formX;
+                  cloudY = formY;
+                  cloudStiff = SETTINGS.stiffness * 2.0;
+                } else {
+                  const chaseX = leadX + p.scatterX;
+                  const chaseY = leadY + p.scatterY;
+                  cloudX = chaseX + (formX - chaseX) * cohesion;
+                  cloudY = chaseY + (formY - chaseY) * cohesion;
+                  cloudStiff = SETTINGS.stiffness * (charging ? 2.4 : 0.75);
+                }
+                if (charging) cloudStiff *= 1.15;
+
+                if (dBlend > 0.001) {
+                  // равномерно по силуэту: голова + торс + ноги
+                  const rank = p.angle / GOLDEN_ANGLE;
+                  const u = ((rank * 0.61803398875) % 1 + 1) % 1;
+                  const v = ((rank * 0.38196601125) % 1 + 1) % 1;
+                  const cx = player.x + player.w * 0.5;
+                  let bodyX_, bodyY_;
+                  if (u < 0.22) {
+                    // голова
+                    const ang = v * Math.PI * 2;
+                    const rr = Math.sqrt(u / 0.22) * 6;
+                    bodyX_ = cx + Math.cos(ang) * rr * 0.85;
+                    bodyY_ = player.y + 8 + Math.sin(ang) * rr * 0.75;
+                  } else if (u < 0.62) {
+                    // торс
+                    bodyX_ = cx - 6 + v * 12;
+                    bodyY_ =
+                      player.y + 12 + ((u - 0.22) / 0.4) * (player.h * 0.42);
+                  } else {
+                    // ноги — равномерно, без 80%
+                    const left = v < 0.5;
+                    bodyX_ = cx + (left ? -4 : 4) + (v - 0.5) * 3;
+                    bodyY_ =
+                      player.y +
+                      player.h * 0.55 +
+                      ((u - 0.62) / 0.38) * (player.h * 0.42);
+                  }
+                  const s = dBlend * dBlend * (3 - 2 * dBlend);
+                  tx = cloudX + (bodyX_ - cloudX) * s;
+                  ty = cloudY + (bodyY_ - cloudY) * s;
+                  stiff =
+                    cloudStiff +
+                    (SETTINGS.stiffness * 7 - cloudStiff) * s;
+                } else {
+                  tx = cloudX;
+                  ty = cloudY;
+                  stiff = cloudStiff;
+                }
+              }
             }
 
-            // рой едет со скоростью героя — иначе на спринте отстаёт
             if (catchK > 0 && p.mode !== "ground") {
               p.vx += (player.vx - p.vx) * catchK;
               p.vy += (player.vy - p.vy) * catchK;
@@ -1311,10 +1456,10 @@
             p.x += p.vx * dt;
             p.y += p.vy * dt;
 
-            // cling при сжатии — жёсткий snap к телу (остаток лага убиваем)
-            if (densify && p.mode !== "ground" && p.role === "cling") {
-              p.x += (tx - p.x) * Math.min(1, 28 * dt);
-              p.y += (ty - p.y) * Math.min(1, 28 * dt);
+            if (dBlend > 0.35 && !underChute && p.mode !== "ground") {
+              const sk = Math.min(1, 8 * dBlend * dt);
+              p.x += (tx - p.x) * sk;
+              p.y += (ty - p.y) * sk;
             }
           }
         }
