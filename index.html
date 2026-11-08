@@ -307,7 +307,6 @@
             jumpMax: 1180,
             chargeTime: 0.5,
             airControl: 0.55,
-            crushFallSpeed: 620,
           },
 
           // 1px = character.height_m / character.height_px
@@ -345,33 +344,6 @@
             maxChunks: 120,
           },
 
-          // пикап как пластилин: урон копится, мгновенно не сминается
-          truckPhys: {
-            mass: 780,
-            particleMass: 0.4,
-            hitMinSpeed: 420,
-            strongHitSpeed: 1500,
-            momentumTransfer: 0.11,
-            maxImpulsePerHit: 7,
-            maxImpulsePerFrame: 24,
-            friction: 6.5,
-            airDrag: 1.6,
-            gravity: 2200,
-            maxSpeed: 160,
-            restitution: 0.28,
-            hitCooldown: 0.045,
-            maxStage: 4,
-            stompPush: 0.004,
-            // crush 0..1 за событие — маленькими кусками
-            crushPerMuon: 0.009,
-            crushMuonSpeedRef: 1700,
-            crushPerMuonMax: 0.022,
-            crushFrameMax: 0.05, // весь залп за кадр
-            crushPerStomp: 0.045,
-            crushPerStompMax: 0.07,
-            wheelPopAt: 0.58,
-            claySquash: 0.7,
-          },
         };
 
         const canvas = document.getElementById("field");
@@ -382,7 +354,6 @@
         window.addEventListener("resize", () => {
           W = canvas.width = window.innerWidth;
           H = canvas.height = window.innerHeight;
-          if (truck.onGround) truck.y = GROUND_Y() - truck.h;
         });
 
         // ---- ввод ----
@@ -579,165 +550,9 @@
         pushSkyBand(22, 1.15, 0.32);
         pushSkyBand(34, 0.75, 0.45);
 
-        // пикап ~5.4×1.9 м в масштабе героя
-        const truck = {
-          x: buildings[0] ? buildings[0].x + buildings[0].w + CITY_GAP * 0.5 : 400,
-          y: 0,
-          vx: 0,
-          vy: 0,
-          w: Math.round(5.4 * PX_PER_M),
-          baseH: Math.round(1.9 * PX_PER_M),
-          h: Math.round(1.9 * PX_PER_M),
-          cabW: Math.round(2.1 * PX_PER_M),
-          bedW: Math.round(2.6 * PX_PER_M),
-          baseWheelR: Math.round(0.38 * PX_PER_M),
-          wheelR: Math.round(0.38 * PX_PER_M),
-          // направленные повреждения (0..1): удар слева ≠ смятие крыши
-          dent: {
-            front: 0, // нос / кабина спереди (удар слева → вправо)
-            rear: 0, // зад кузова (удар справа → влево)
-            roofCab: 0, // вертикаль по кабине
-            roofBed: 0, // вертикаль по кузову
-          },
-          stage: 0,
-          cab: 0,
-          bed: 0,
-          damage: 0,
-          wheels: [
-            { on: true, ox: Math.round(1.1 * PX_PER_M) },
-            { on: true, ox: Math.round(4.1 * PX_PER_M) },
-          ],
-          onGround: true,
-          wheelAngle: 0,
-          colorBody: "#1a4a52",
-          colorCab: "#245a63",
-          colorAccent: "#2ee6d6",
-          colorWheel: "#0a1618",
-        };
 
-        function truckDentTotal() {
-          const d = truck.dent;
-          return (d.front + d.rear + d.roofCab + d.roofBed) * 0.25;
-        }
-
-        function syncTruckShape() {
-          const d = truck.dent;
-          const roof = (d.roofCab + d.roofBed) * 0.5;
-          // визуальные «стадии» — только для совместимости
-          truck.cab = Math.min(2, d.front * 1.1 + d.roofCab * 1.2);
-          truck.bed = Math.min(2, d.rear * 1.1 + d.roofBed * 1.2);
-          truck.damage = truckDentTotal();
-          truck.stage = Math.min(
-            SETTINGS.truckPhys.maxStage,
-            (truck.damage * SETTINGS.truckPhys.maxStage) | 0,
-          );
-          const squash = SETTINGS.truckPhys.claySquash;
-          // высоту сажает ТОЛЬКО вертикальный crush (+ чуть от сильного смятия носа)
-          const hMul =
-            1 -
-            roof * squash * 0.9 -
-            d.front * squash * 0.08 -
-            d.rear * squash * 0.05;
-          truck.h = Math.max(truck.baseH * 0.28, truck.baseH * hMul);
-          truck.wheelR = truck.baseWheelR * (1 - roof * 0.25 - d.front * 0.08);
-          if (truck.onGround) truck.y = GROUND_Y() - truck.h;
-        }
-        syncTruckShape();
-
-        function truckY() {
-          return truck.y;
-        }
-        function truckRoofY() {
-          // крыша падает от roofCab, не от бокового удара
-          const cabRise =
-            Math.round(1.0 * PX_PER_M) *
-            Math.max(0.15, 1 - truck.dent.roofCab * 0.92 - truck.dent.front * 0.1);
-          const sag =
-            truck.dent.roofCab * Math.round(0.7 * PX_PER_M) +
-            truck.dent.front * Math.round(0.08 * PX_PER_M);
-          return truckY() - cabRise + sag;
-        }
-        function truckAABB() {
-          const top = Math.min(truckRoofY(), truckY());
-          return {
-            x: truck.x,
-            y: top,
-            w: truck.w,
-            h: Math.max(6, GROUND_Y() - top + 4),
-          };
-        }
-        function truckRegionAt(wx) {
-          return wx < truck.x + truck.cabW + 12 ? "cab" : "bed";
-        }
-
-        // веса каналов урона по месту попадания + направлению скорости
-        function truckHitWeights(hx, hy, nx, ny) {
-          const box = truckAABB();
-          const u = Math.max(0, Math.min(1, (hx - truck.x) / Math.max(1, truck.w)));
-          const v = Math.max(0, Math.min(1, (hy - box.y) / Math.max(1, box.h)));
-          const len = Math.hypot(nx, ny) || 1;
-          nx /= len;
-          ny /= len;
-          const ax = Math.abs(nx);
-          const ay = Math.abs(ny);
-
-          // направление импульса: nx>0 — удар спереди (слева), ny>0 — сверху
-          let front = Math.max(0, nx) * ax;
-          let rear = Math.max(0, -nx) * ax;
-          let roof = Math.max(0, ny) * ay;
-          let belly = Math.max(0, -ny) * ay * 0.35;
-
-          // где ударили по силуэту — усиливает соответствующую грань
-          if (u < 0.28) front += 0.55 * (1 - u / 0.28);
-          if (u > 0.72) rear += 0.55 * ((u - 0.72) / 0.28);
-          if (v < 0.4) roof += 0.65 * (1 - v / 0.4);
-          if (v > 0.7) belly += 0.25;
-
-          // если импульс почти горизонтальный — почти не трогаем крышу
-          if (ax >= ay * 1.25) {
-            roof *= 0.12;
-            belly *= 0.2;
-            front *= 1.25;
-            rear *= 1.25;
-          }
-          // если почти вертикальный — почти не мнём нос/зад
-          if (ay >= ax * 1.25) {
-            front *= 0.15;
-            rear *= 0.15;
-            roof *= 1.3;
-          }
-
-          const isCab = u < truck.cabW / Math.max(1, truck.w) + 0.02;
-          let roofCab = isCab ? roof : roof * 0.2;
-          let roofBed = isCab ? roof * 0.2 : roof;
-          // лёгкий перенос вдоль кузова
-          if (isCab) front += rear * 0.05;
-          else rear += front * 0.05;
-
-          const sum = front + rear + roofCab + roofBed + belly || 1;
-          return {
-            front: front / sum,
-            rear: rear / sum,
-            roofCab: (roofCab + belly * (isCab ? 0.5 : 0.15)) / sum,
-            roofBed: (roofBed + belly * (isCab ? 0.15 : 0.5)) / sum,
-            isCab,
-            nx,
-            ny,
-          };
-        }
-
-        // scrap/wheel — остаются; chunk (асфальт/крыша) — живут ~30с и гаснут
+        // chunk (асфальт/крыша) — живут ~30с и гаснут
         const debris = [];
-        const DEBRIS_COLORS = [
-          "#3a7a84",
-          "#2ee6d6",
-          "#8eb8bc",
-          "#1a4a52",
-          "#245a63",
-          "#ffd23f",
-          "#cdeef0",
-          "#0a1e23",
-        ];
         const ASPHALT_COLORS = [
           "#1a2226",
           "#242c30",
@@ -779,10 +594,7 @@
               ? cfg.takeoffMin + Math.round((cfg.takeoffMax - cfg.takeoffMin) * t)
               : cfg.landMin + Math.round((cfg.landMax - cfg.landMin) * t);
           const isRoof =
-            surfaceKind === "roof" ||
-            surfaceKind === "terrace" ||
-            surfaceKind === "truck_roof" ||
-            surfaceKind === "truck_bed";
+            surfaceKind === "roof" || surfaceKind === "terrace";
           const palette = isRoof ? ROOF_COLORS : ASPHALT_COLORS;
           const dirX = nx || 0;
           const dirY = ny || -1;
@@ -837,129 +649,6 @@
           return best || { kind: "ground", x: footX - 40, y: GROUND_Y(), w: 80 };
         }
 
-        function spawnTruckDebris(count, hx, hy, nx, ny, impactSpeed) {
-          const n = Math.max(1, Math.min(36, count | 0));
-          const spd = Math.max(80, impactSpeed);
-          for (let i = 0; i < n; i++) {
-            const spread = (Math.random() - 0.5) * 1.4;
-            const cosA = Math.cos(spread);
-            const sinA = Math.sin(spread);
-            const rx = nx * cosA - ny * sinA;
-            const ry = nx * sinA + ny * cosA;
-            const mag = (0.35 + Math.random() * 0.9) * (90 + spd * 0.22);
-            debris.push({
-              x: hx + (Math.random() - 0.5) * 36,
-              y: hy + (Math.random() - 0.5) * 16,
-              vx: rx * mag + (Math.random() - 0.5) * 80,
-              vy: ry * mag - 40 - Math.random() * 160,
-              size: 1.2 + Math.random() * (2 + truck.damage * 2),
-              rot: Math.random() * Math.PI * 2,
-              spin: (Math.random() - 0.5) * (8 + spd * 0.01),
-              color: DEBRIS_COLORS[(Math.random() * DEBRIS_COLORS.length) | 0],
-              grounded: false,
-              kind: "scrap",
-            });
-          }
-        }
-
-        function ejectWheel(index, nx, ny, impactSpeed) {
-          const w = truck.wheels[index];
-          if (!w || !w.on) return false;
-          w.on = false;
-          const spd = Math.max(80, Math.min(900, impactSpeed));
-          const hx = truck.x + w.ox;
-          const hy = truckY() + truck.h - 2;
-          const side = index === 0 ? -1 : 1;
-          debris.push({
-            x: hx,
-            y: hy,
-            vx:
-              nx * (90 + spd * 0.06) +
-              side * (40 + Math.random() * 70) +
-              (Math.random() - 0.5) * 40,
-            // не улетают в стратосферу
-            vy: Math.min(-40, ny * 40) - 50 - Math.random() * 70,
-            size: truck.baseWheelR,
-            rot: Math.random() * Math.PI * 2,
-            spin: (-side * 6 - nx * 4) * (0.7 + Math.random() * 0.6),
-            color: truck.colorWheel,
-            grounded: false,
-            kind: "wheel",
-          });
-          spawnTruckDebris(3, hx, hy, nx, ny, spd * 0.4);
-          syncTruckShape();
-          return true;
-        }
-
-        function maybeEjectWheel(nx, ny, impactSpeed, preferIndex) {
-          const attached = [];
-          for (let i = 0; i < truck.wheels.length; i++) {
-            if (truck.wheels[i].on) attached.push(i);
-          }
-          if (!attached.length) return;
-          let idx = preferIndex;
-          if (idx == null || !truck.wheels[idx] || !truck.wheels[idx].on) {
-            idx = attached[(Math.random() * attached.length) | 0];
-          }
-          ejectWheel(idx, nx, ny, impactSpeed);
-        }
-
-        function applyTruckDents(amount, hx, hy, nx, ny, impactSpeed) {
-          const phys = SETTINGS.truckPhys;
-          amount = Math.max(0, Math.min(0.14, amount));
-          if (amount < 0.002) return;
-
-          const w = truckHitWeights(hx, hy, nx, ny);
-          const before = truckDentTotal();
-          truck.dent.front = Math.min(1, truck.dent.front + amount * w.front);
-          truck.dent.rear = Math.min(1, truck.dent.rear + amount * w.rear);
-          truck.dent.roofCab = Math.min(
-            1,
-            truck.dent.roofCab + amount * w.roofCab,
-          );
-          truck.dent.roofBed = Math.min(
-            1,
-            truck.dent.roofBed + amount * w.roofBed,
-          );
-
-          syncTruckShape();
-
-          const dealt = truckDentTotal() - before;
-          const scraps = Math.max(1, Math.min(6, Math.round(dealt * 60)));
-          spawnTruckDebris(scraps, hx, hy, w.nx, w.ny, impactSpeed * 0.45);
-
-          // колёса: переднее от фронтального, заднее от заднего/крыши кузова
-          if (
-            truck.dent.front >= phys.wheelPopAt &&
-            Math.random() < amount * 2.8 + (truck.dent.front - phys.wheelPopAt)
-          ) {
-            maybeEjectWheel(w.nx, w.ny, impactSpeed, 0);
-          }
-          if (
-            (truck.dent.rear >= phys.wheelPopAt ||
-              truck.dent.roofBed >= phys.wheelPopAt + 0.1) &&
-            Math.random() < amount * 2.4
-          ) {
-            maybeEjectWheel(w.nx, w.ny, impactSpeed, 1);
-          }
-        }
-
-        function stompTruck(impactSpeed, footX) {
-          const phys = SETTINGS.truckPhys;
-          const t = Math.min(
-            1.4,
-            impactSpeed / Math.max(1, SETTINGS.character.crushFallSpeed),
-          );
-          const amount = Math.min(
-            phys.crushPerStompMax,
-            phys.crushPerStomp * t,
-          );
-          const hy =
-            truckRegionAt(footX) === "cab" ? truckRoofY() : truckY();
-          // топот — почти чистый вертикальный урон в точке ног
-          applyTruckDents(amount, footX, hy, 0, 1, impactSpeed);
-        }
-
         // ---- персонаж ----
         const player = {
           x: 220,
@@ -969,7 +658,6 @@
           w: SETTINGS.character.width,
           h: SETTINGS.character.height,
           onGround: false,
-          onTruck: false,
           facing: 1,
           aimAngle: -Math.PI / 2, // куда смотрит голова (atan2)
           runPhase: 0,
@@ -1024,7 +712,6 @@
             this.role = "orbit"; // cling | escort | orbit
             this.homeX = 0;
             this.homeY = 0;
-            this.truckHitCd = 0;
           }
           setRank(rank, total) {
             this.angle = rank * GOLDEN_ANGLE;
@@ -1246,22 +933,6 @@
               });
             }
           }
-          // кузов пикапа (плоская платформа) + крыша кабины
-          const ty = truckY();
-          list.push({
-            x: truck.x + 8,
-            y: ty,
-            w: truck.w - 16,
-            h: 10,
-            kind: "truck_bed",
-          });
-          list.push({
-            x: truck.x + 14,
-            y: truckRoofY(),
-            w: truck.cabW,
-            h: 10,
-            kind: "truck_roof",
-          });
           return list;
         }
 
@@ -1330,7 +1001,6 @@
           if (keys.down && !dropWasDown && player.onGround) {
             dropThrough = 0.28;
             player.onGround = false;
-            player.onTruck = false;
             player.vy = Math.max(player.vy, 220);
             jumpCharge = 0;
           }
@@ -1348,11 +1018,10 @@
           const airborneBefore = !player.onGround;
           player.y += player.vy * dt;
           player.onGround = false;
-          player.onTruck = false;
 
           const surfaces = solidSurfaces();
           for (const s of surfaces) {
-            // во время dropThrough игнорируем крыши/грузовик
+            // во время dropThrough игнорируем крыши
             if (dropThrough > 0 && s.kind !== "ground") continue;
 
             const wasAbove = prevY + player.h <= s.y + 2;
@@ -1365,19 +1034,6 @@
 
             if (wasAbove && nowOverlaps) {
               const impact = player.vy;
-              // топот с высоты: +1 стадия (нужно 4–5 прыжков до конца)
-              if (
-                (s.kind === "truck_roof" || s.kind === "truck_bed") &&
-                impact >= ch.crushFallSpeed
-              ) {
-                const footX = player.x + player.w * 0.5;
-                stompTruck(impact, footX);
-                player.landFlash = 0.4;
-                pushTruck(
-                  player.facing * impact * SETTINGS.truckPhys.stompPush,
-                  impact * SETTINGS.truckPhys.stompPush * 0.35,
-                );
-              }
 
               if (impact >= SETTINGS.surfaceBreak.landSpeedMin) {
                 const footX = player.x + player.w * 0.5;
@@ -1401,9 +1057,6 @@
               player.y = s.y - player.h;
               player.vy = 0;
               player.onGround = true;
-              if (s.kind === "truck_roof" || s.kind === "truck_bed") {
-                player.onTruck = true;
-              }
             }
           }
 
@@ -1436,46 +1089,6 @@
               }
             }
 
-            // колёса: только асфальт, катятся и останавливаются — не зависают на крышах
-            if (p.kind === "wheel") {
-              if (p.grounded) {
-                p.y = gy - p.size;
-                p.vx = 0;
-                p.vy = 0;
-                p.spin = 0;
-                continue;
-              }
-              p.vy += d.gravity * dt;
-              p.vx *= Math.exp(-0.35 * dt);
-              p.x += p.vx * dt;
-              p.y += p.vy * dt;
-              p.rot += p.spin * dt;
-              p.spin *= Math.exp(-0.2 * dt);
-
-              if (p.y + p.size >= gy) {
-                p.y = gy - p.size;
-                if (p.vy > 0) p.vy *= -0.18;
-                // качение: spin тянется к vx/r
-                const targetSpin = -p.vx / Math.max(4, p.size);
-                p.spin += (targetSpin - p.spin) * Math.min(1, 10 * dt);
-                p.vx *= Math.exp(-2.8 * dt);
-                p.spin *= Math.exp(-2.2 * dt);
-                if (
-                  Math.abs(p.vx) < 14 &&
-                  Math.abs(p.vy) < 25 &&
-                  Math.abs(p.spin) < 0.9
-                ) {
-                  p.vx = 0;
-                  p.vy = 0;
-                  p.spin = 0;
-                  p.grounded = true;
-                }
-              }
-              // страховка: улетели слишком высоко / застряли — тянем вниз
-              if (p.y < gy - H * 1.5) p.vy += d.gravity * dt * 2;
-              continue;
-            }
-
             if (!p.grounded) {
               p.vy += d.gravity * dt;
               p.x += p.vx * dt;
@@ -1496,7 +1109,7 @@
                 }
               }
 
-              // крыши / террасы — только мелкий scrap/chunk, не колёса
+              // крыши / террасы
               if (!p.grounded && p.vy > 0) {
                 for (let bi = 0; bi < buildings.length; bi++) {
                   const b = buildings[bi];
@@ -1539,32 +1152,6 @@
                 }
               }
 
-              const bedY = truckY();
-              if (
-                !p.grounded &&
-                p.x > truck.x &&
-                p.x < truck.x + truck.w &&
-                p.y + p.size >= bedY &&
-                p.y + p.size <= bedY + 16 &&
-                p.vy > 0
-              ) {
-                p.y = bedY - p.size;
-                p.vy *= -d.bounce;
-                p.vx *= d.friction;
-              }
-              const roofY = truckRoofY();
-              if (
-                !p.grounded &&
-                p.x > truck.x + 14 &&
-                p.x < truck.x + 14 + truck.cabW &&
-                p.y + p.size >= roofY &&
-                p.y + p.size <= roofY + 14 &&
-                p.vy > 0
-              ) {
-                p.y = roofY - p.size;
-                p.vy *= -d.bounce;
-                p.vx *= d.friction;
-              }
             } else if (p.kind === "chunk" && Math.abs(p.spin) > 0.01) {
               p.spin *= Math.exp(-3 * dt);
               p.rot += p.spin * dt;
@@ -1626,7 +1213,6 @@
           for (let i = 0; i < particles.length; i++) {
             const p = particles[i];
             p.twinklePhase += SETTINGS.twinkleSpeed * dt;
-            if (p.truckHitCd > 0) p.truckHitCd -= dt;
 
             let tx, ty, stiff;
 
@@ -1679,225 +1265,6 @@
             p.prevY = p.y;
             p.x += p.vx * dt;
             p.y += p.vy * dt;
-          }
-        }
-
-        // накопление импульса за кадр — машина тяжёлая, без телепортов
-        let truckFrameImpulseX = 0;
-        let truckFrameImpulseY = 0;
-
-        function pushTruck(dvx, dvy) {
-          const phys = SETTINGS.truckPhys;
-          let ix = dvx;
-          let iy = dvy;
-          const hitMag = Math.hypot(ix, iy);
-          if (hitMag > phys.maxImpulsePerHit) {
-            const s = phys.maxImpulsePerHit / hitMag;
-            ix *= s;
-            iy *= s;
-          }
-          truckFrameImpulseX += ix;
-          truckFrameImpulseY += iy;
-        }
-
-        function flushTruckImpulse() {
-          const phys = SETTINGS.truckPhys;
-          let ix = truckFrameImpulseX;
-          let iy = truckFrameImpulseY;
-          truckFrameImpulseX = 0;
-          truckFrameImpulseY = 0;
-          const mag = Math.hypot(ix, iy);
-          if (mag > phys.maxImpulsePerFrame) {
-            const s = phys.maxImpulsePerFrame / mag;
-            ix *= s;
-            iy *= s;
-          }
-          truck.vx += ix;
-          truck.vy += iy;
-          const sp = Math.hypot(truck.vx, truck.vy);
-          if (sp > phys.maxSpeed) {
-            const s = phys.maxSpeed / sp;
-            truck.vx *= s;
-            truck.vy *= s;
-          }
-        }
-
-        // удар мюонов: импульс + направленный dent по вектору удара
-        function resolveMuonTruckHits() {
-          const phys = SETTINGS.truckPhys;
-          const box = truckAABB();
-          const cx = box.x + box.w * 0.5;
-          const cy = box.y + box.h * 0.45;
-          const mass = phys.mass * (1 - truck.damage * 0.12);
-          let acc = { front: 0, rear: 0, roofCab: 0, roofBed: 0 };
-          let best = null;
-          let totalDmg = 0;
-
-          for (let i = 0; i < particles.length; i++) {
-            const p = particles[i];
-            if (p.truckHitCd > 0) continue;
-
-            const speed = Math.hypot(p.vx, p.vy);
-            if (speed < phys.hitMinSpeed) continue;
-
-            const pr = p.size + 2;
-            if (
-              p.x + pr < box.x ||
-              p.x - pr > box.x + box.w ||
-              p.y + pr < box.y ||
-              p.y - pr > box.y + box.h
-            ) {
-              continue;
-            }
-
-            const toX = cx - p.x;
-            const toY = cy - p.y;
-            const closing = p.vx * toX + p.vy * toY;
-            if (closing <= 0) continue;
-
-            const nx = p.vx / speed;
-            const ny = p.vy / speed;
-            const spdT = speed / phys.crushMuonSpeedRef;
-            const dmg = Math.min(
-              phys.crushPerMuonMax,
-              phys.crushPerMuon * spdT * spdT,
-            );
-            const w = truckHitWeights(p.x, p.y, nx, ny);
-            acc.front += dmg * w.front;
-            acc.rear += dmg * w.rear;
-            acc.roofCab += dmg * w.roofCab;
-            acc.roofBed += dmg * w.roofBed;
-            totalDmg += dmg;
-
-            if (!best || speed > best.speed) {
-              best = { nx, ny, speed, x: p.x, y: p.y };
-            }
-
-            const scale =
-              (phys.particleMass * phys.momentumTransfer) / mass;
-            pushTruck(p.vx * scale, p.vy * scale * 0.28);
-
-            p.vx = -p.vx * phys.restitution + (Math.random() - 0.5) * 40;
-            p.vy = -p.vy * phys.restitution + (Math.random() - 0.5) * 30;
-            p.truckHitCd = phys.hitCooldown;
-
-            const dl = p.x - box.x;
-            const dr = box.x + box.w - p.x;
-            const dt_ = p.y - box.y;
-            const db = box.y + box.h - p.y;
-            const m = Math.min(dl, dr, dt_, db);
-            if (m === dl) p.x = box.x - pr;
-            else if (m === dr) p.x = box.x + box.w + pr;
-            else if (m === dt_) p.y = box.y - pr;
-            else p.y = box.y + box.h + pr;
-          }
-
-          if (!best || totalDmg < 0.002) return;
-
-          // лимит кадра + запись накопленных каналов напрямую
-          let scale = 1;
-          if (totalDmg > phys.crushFrameMax) scale = phys.crushFrameMax / totalDmg;
-          const before = {
-            front: truck.dent.front,
-            rear: truck.dent.rear,
-            roofCab: truck.dent.roofCab,
-            roofBed: truck.dent.roofBed,
-          };
-          truck.dent.front = Math.min(1, truck.dent.front + acc.front * scale);
-          truck.dent.rear = Math.min(1, truck.dent.rear + acc.rear * scale);
-          truck.dent.roofCab = Math.min(
-            1,
-            truck.dent.roofCab + acc.roofCab * scale,
-          );
-          truck.dent.roofBed = Math.min(
-            1,
-            truck.dent.roofBed + acc.roofBed * scale,
-          );
-          syncTruckShape();
-
-          const dealt =
-            truck.dent.front -
-            before.front +
-            (truck.dent.rear - before.rear) +
-            (truck.dent.roofCab - before.roofCab) +
-            (truck.dent.roofBed - before.roofBed);
-          if (dealt > 0.004) {
-            spawnTruckDebris(
-              Math.max(1, Math.min(6, Math.round(dealt * 50))),
-              best.x,
-              best.y,
-              best.nx,
-              best.ny,
-              best.speed * 0.4,
-            );
-          }
-          if (
-            truck.dent.front >= phys.wheelPopAt &&
-            truck.dent.front - before.front > 0.01 &&
-            Math.random() < dealt * 3
-          ) {
-            maybeEjectWheel(best.nx, best.ny, best.speed, 0);
-          }
-          if (
-            truck.dent.rear >= phys.wheelPopAt &&
-            truck.dent.rear - before.rear > 0.01 &&
-            Math.random() < dealt * 3
-          ) {
-            maybeEjectWheel(best.nx, best.ny, best.speed, 1);
-          }
-        }
-
-        function updateTruck(dt) {
-          const phys = SETTINGS.truckPhys;
-          const prevX = truck.x;
-
-          flushTruckImpulse();
-
-          truck.vy += phys.gravity * dt;
-          // лёгкое вязкое сопротивление всегда — инерция «толстая»
-          truck.vx *= Math.exp(-0.35 * dt);
-          truck.vy *= Math.exp(-0.15 * dt);
-
-          truck.x += truck.vx * dt;
-          truck.y += truck.vy * dt;
-
-          const gy = GROUND_Y();
-          if (truck.y + truck.h >= gy) {
-            truck.onGround = true;
-            syncTruckShape();
-            if (truck.vy > 0) truck.vy *= -0.08;
-            if (Math.abs(truck.vy) < 25) truck.vy = 0;
-            truck.vx *= Math.exp(-phys.friction * dt);
-            if (Math.abs(truck.vx) < 6) truck.vx = 0;
-          } else {
-            truck.onGround = false;
-            truck.vx *= Math.exp(-phys.airDrag * dt);
-          }
-
-          const sp = Math.hypot(truck.vx, truck.vy);
-          if (sp > phys.maxSpeed) {
-            const s = phys.maxSpeed / sp;
-            truck.vx *= s;
-            truck.vy *= s;
-          }
-
-          truck.x = Math.max(40, Math.min(WORLD_W - truck.w - 40, truck.x));
-
-          truck.wheelAngle += (truck.vx / Math.max(1, truck.wheelR)) * dt;
-
-          // игрок на кузове едет вместе с машиной
-          if (player.onTruck) {
-            player.x += truck.x - prevX;
-            // слегка подстраиваем вертикаль под движущуюся платформу
-            if (player.onGround) {
-              const bed = truckY();
-              const roof = truckRoofY();
-              // если ноги рядом с крышей кабины — держим на ней, иначе на кузове
-              const footX = player.x + player.w * 0.5;
-              const onCab =
-                footX > truck.x + 14 && footX < truck.x + 14 + truck.cabW;
-              player.y = (onCab ? roof : bed) - player.h;
-            }
           }
         }
 
@@ -2140,235 +1507,16 @@
           ctx.lineTo(W, gy + 1);
           ctx.stroke();
 
-          // разметка дороги
+          // разметка дороги — в мировых координатах (едет вместе с камерой)
           ctx.strokeStyle = "rgba(205, 238, 240, 0.18)";
           ctx.setLineDash([18, 22]);
+          ctx.lineDashOffset = camera.x;
           ctx.beginPath();
           ctx.moveTo(0, gy + 28);
           ctx.lineTo(W, gy + 28);
           ctx.stroke();
           ctx.setLineDash([]);
-        }
-
-        function drawTruck() {
-          const dn = truck.dent;
-          const F = dn.front;
-          const R = dn.rear;
-          const RC = dn.roofCab;
-          const RB = dn.roofBed;
-          const d = truck.damage;
-          const x = truck.x - camera.x;
-          const y = truckY() - camera.y;
-          const gy = GROUND_Y() - camera.y;
-
-          // крен: крыша кузова vs кабины, плюс перекос от потери колёс
-          const lean =
-            (RB - RC) * 0.07 +
-            (R - F) * 0.04 +
-            (truck.wheels[0].on ? 0 : 0.05) -
-            (truck.wheels[1].on ? 0 : 0.06);
-          const sink =
-            (RC + RB) * 3.5 +
-            (!truck.wheels[0].on && !truck.wheels[1].on ? 3 : 0);
-
-          ctx.save();
-          ctx.translate(x + truck.w * 0.5, y + truck.h);
-          ctx.rotate(lean);
-          ctx.translate(-(x + truck.w * 0.5), -(y + truck.h) + sink);
-
-          ctx.fillStyle = "rgba(0,0,0,0.35)";
-          ctx.beginPath();
-          ctx.ellipse(
-            x + truck.w / 2 + (F - R) * 6,
-            gy - sink - 2,
-            50 + d * 10 + (F + R) * 8,
-            5 + d,
-            0,
-            0,
-            Math.PI * 2,
-          );
-          ctx.fill();
-
-          const frameY = y + truck.h - 8 + (RC + RB) * 2;
-          // фронтальный удар сдвигает нос вправо; задний — поджимает хвост
-          const noseIn = F * Math.round(0.55 * PX_PER_M);
-          const tailIn = R * Math.round(0.65 * PX_PER_M);
-          const cabRoofDrop = RC * Math.round(0.55 * PX_PER_M);
-          const bedRoofDrop = RB * Math.round(0.45 * PX_PER_M);
-
-          const cabLeft = x + 10 + noseIn;
-          const cabRight = x + truck.cabW + 4 - F * 4;
-          const cabRoof = y - Math.round(0.95 * PX_PER_M) + cabRoofDrop + F * 3;
-          const bedLeft = cabRight - 2;
-          const bedRight = x + truck.w - 4 - tailIn;
-          const bedTop = y + 6 + bedRoofDrop + R * 2;
-          const bedH = Math.max(7, truck.h - 10 - bedRoofDrop - R * 5);
-
-          // рама
-          ctx.fillStyle = "#0a1e23";
-          ctx.fillRect(
-            x + 8 + noseIn * 0.3,
-            frameY,
-            truck.w - 14 - noseIn * 0.3 - tailIn * 0.5,
-            Math.max(4, 7 - (RC + RB) * 1.5),
-          );
-
-          // --- кузов ---
-          if (R < 0.92) {
-            ctx.fillStyle = R < 0.25 ? truck.colorBody : "#163840";
-            ctx.beginPath();
-            ctx.moveTo(bedLeft, bedTop + R * 4);
-            ctx.lineTo(bedRight, bedTop + R * 8 + RB * 3);
-            ctx.lineTo(bedRight + tailIn * 0.2, bedTop + bedH);
-            ctx.lineTo(bedLeft - 2, bedTop + bedH - R * 2);
-            ctx.closePath();
-            ctx.fill();
-            ctx.strokeStyle = "rgba(46, 230, 214, 0.25)";
-            ctx.globalAlpha = 0.5;
-            ctx.stroke();
-            ctx.globalAlpha = 1;
-            if (R > 0.2 || RB > 0.2) {
-              ctx.strokeStyle = `rgba(0,0,0,${0.25 + R * 0.35})`;
-              ctx.beginPath();
-              ctx.moveTo(bedLeft + 10, bedTop + 2);
-              ctx.quadraticCurveTo(
-                bedLeft + (bedRight - bedLeft) * 0.55,
-                bedTop + 6 + R * 10 + RB * 6,
-                bedRight - 8,
-                bedTop + 3 + R * 4,
-              );
-              ctx.stroke();
-            }
-          } else {
-            ctx.fillStyle = "#12262c";
-            ctx.beginPath();
-            ctx.moveTo(bedLeft + 4, frameY - 2);
-            ctx.lineTo(bedRight - 8, frameY + 2);
-            ctx.lineTo(bedRight - 14, frameY + 6);
-            ctx.lineTo(bedLeft + 8, frameY + 5);
-            ctx.closePath();
-            ctx.fill();
-          }
-
-          // --- кабина: нос мнётся внутрь при front, крыша — при roofCab ---
-          if (F < 0.95 || RC < 0.95) {
-            ctx.fillStyle = F + RC < 0.3 ? truck.colorCab : "#1a333a";
-            ctx.beginPath();
-            ctx.moveTo(cabLeft, frameY);
-            // передняя стойка — уезжает назад от фронтального удара
-            ctx.lineTo(cabLeft + 2 + F * 8, cabRoof + 2 + F * 6);
-            ctx.quadraticCurveTo(
-              (cabLeft + cabRight) * 0.5,
-              cabRoof + cabRoofDrop * 0.4 + F * 4,
-              cabRight - 2,
-              cabRoof + 3 + RC * 5 + F * 2,
-            );
-            ctx.lineTo(cabRight, bedTop + 4);
-            ctx.lineTo(cabRight + 2, frameY);
-            ctx.closePath();
-            ctx.fill();
-
-            const winH = Math.max(2, 11 - RC * 8 - F * 3);
-            const winX = cabLeft + 8 + F * 6;
-            ctx.fillStyle =
-              F + RC > 0.45 ? "#152228" : "rgba(46, 230, 214, 0.22)";
-            ctx.fillRect(winX, cabRoof + 5 + RC * 3, Math.max(8, 26 - F * 14), winH);
-
-            if (F > 0.15) {
-              // вертикальные складки носа (удар спереди/слева)
-              ctx.strokeStyle = `rgba(0,0,0,${0.25 + F * 0.4})`;
-              ctx.lineWidth = 1 + F;
-              for (let k = 0; k < 1 + ((F * 3) | 0); k++) {
-                const ox = cabLeft + 4 + k * 7;
-                ctx.beginPath();
-                ctx.moveTo(ox, cabRoof + 8);
-                ctx.lineTo(ox + 3 + F * 6, frameY - 2);
-                ctx.stroke();
-              }
-            }
-            if (RC > 0.15) {
-              // горизонтальные складки крыши (удар сверху)
-              ctx.strokeStyle = `rgba(0,0,0,${0.2 + RC * 0.4})`;
-              ctx.beginPath();
-              ctx.moveTo(cabLeft + 4, cabRoof + 4);
-              ctx.quadraticCurveTo(
-                (cabLeft + cabRight) * 0.5,
-                cabRoof + 6 + RC * 10,
-                cabRight - 4,
-                cabRoof + 5,
-              );
-              ctx.stroke();
-            }
-
-            if (F < 0.25 && RC < 0.3) {
-              ctx.fillStyle = "#ffe08a";
-              ctx.shadowColor = "#ffe08a";
-              ctx.shadowBlur = 8;
-              ctx.fillRect(cabLeft - 2, y + 16 + F * 4, 6, 5);
-              ctx.shadowBlur = 0;
-            } else {
-              ctx.fillStyle = "#5a4a28";
-              ctx.fillRect(cabLeft, y + 18 + F * 6, 5, 3);
-            }
-          } else {
-            ctx.fillStyle = "#15262c";
-            ctx.beginPath();
-            ctx.moveTo(cabLeft, frameY + 2);
-            ctx.quadraticCurveTo(
-              (cabLeft + cabRight) * 0.5,
-              frameY - 3,
-              cabRight,
-              frameY + 3,
-            );
-            ctx.lineTo(cabRight - 2, frameY + 8);
-            ctx.lineTo(cabLeft + 4, frameY + 8);
-            ctx.closePath();
-            ctx.fill();
-          }
-
-          for (let i = 0; i < truck.wheels.length; i++) {
-            const wh = truck.wheels[i];
-            if (!wh.on) continue;
-            const wx = x + wh.ox + (i === 0 ? noseIn * 0.25 : -tailIn * 0.2);
-            const wy = y + truck.h - 1;
-            const flat = 0.12 + RC * 0.15 + RB * 0.1 + (i === 0 ? F : R) * 0.12;
-            ctx.fillStyle = truck.colorWheel;
-            ctx.beginPath();
-            ctx.ellipse(
-              wx,
-              wy,
-              truck.wheelR,
-              Math.max(3, truck.wheelR * (1 - flat)),
-              0,
-              0,
-              Math.PI * 2,
-            );
-            ctx.fill();
-            ctx.strokeStyle = "rgba(46, 230, 214, 0.4)";
-            ctx.beginPath();
-            ctx.ellipse(
-              wx,
-              wy,
-              truck.wheelR - 3,
-              Math.max(2, truck.wheelR * (1 - flat) - 2),
-              0,
-              0,
-              Math.PI * 2,
-            );
-            ctx.stroke();
-          }
-
-          for (let i = 0; i < truck.wheels.length; i++) {
-            if (truck.wheels[i].on) continue;
-            const wx = x + truck.wheels[i].ox;
-            const wy = y + truck.h - 2;
-            ctx.fillStyle = "#2a3a40";
-            ctx.beginPath();
-            ctx.arc(wx, wy, 4, 0, Math.PI * 2);
-            ctx.fill();
-          }
-
-          ctx.restore();
+          ctx.lineDashOffset = 0;
         }
 
         function drawDebris() {
@@ -2390,23 +1538,7 @@
             ctx.globalAlpha = alpha;
             ctx.translate(sx, sy + (p.settle ? p.settle * 2.5 : 0));
             ctx.rotate(p.rot);
-            if (p.kind === "wheel") {
-              ctx.fillStyle = p.color;
-              ctx.shadowColor = "#2ee6d6";
-              ctx.shadowBlur = 8;
-              ctx.beginPath();
-              ctx.arc(0, 0, p.size, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.strokeStyle = "rgba(46, 230, 214, 0.45)";
-              ctx.lineWidth = 2;
-              ctx.beginPath();
-              ctx.arc(0, 0, p.size - 3, 0, Math.PI * 2);
-              ctx.stroke();
-              ctx.beginPath();
-              ctx.moveTo(0, 0);
-              ctx.lineTo(p.size - 4, 0);
-              ctx.stroke();
-            } else if (p.kind === "chunk") {
+            if (p.kind === "chunk") {
               // без shadow/stroke — крошка почти точка
               ctx.fillStyle = p.color;
               ctx.fillRect(-p.size * 0.5, -p.size * 0.35, p.size, p.size * 0.7);
@@ -2669,7 +1801,6 @@
           drawPoles();
           drawBuildings();
           drawGround();
-          drawTruck();
           drawDebris();
           drawSwarm();
           drawJumpAim();
@@ -2692,8 +1823,6 @@
           syncBuildingTops();
           updatePlayer(dt);
           updateSwarm(dt);
-          resolveMuonTruckHits();
-          updateTruck(dt);
           updateDebris(dt);
           updateCamera(dt);
           render();
