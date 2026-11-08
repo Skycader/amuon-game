@@ -277,17 +277,25 @@
           // прыжок-рогатка: при полном заряде 90% на земле, 10% с героем
           slingStayAtFullCharge: 0.9,
 
-          // удар ПКМ
+          // доли роя в ОДНОМ облаке (не отдельные кольца):
+          // cling/escort — те же точки диска, но сильнее «липнут» к форме
+          clingFrac: 0.1, // ~10% почти не отстают
+          escortFrac: 0.25, // ещё ~25% держат облако у тела при беге
+
+          // удар ПКМ — плавный вылет по Безье, возврат; при ударе — стоп
           forceHit: 0.5,
           attackMinDragDistance: 10,
           attackMaxDragDistance: 260,
           attackArrowMaxLength: 120,
-          attackImpulseStrength: 950,
           attackMinImpulseMult: 0.55,
           attackMaxImpulseMult: 2.4,
           attackSpreadAngleWide: Math.PI / 3.2,
           attackSpreadAngleNarrow: Math.PI / 22,
-          attackDistanceMultiplier: 3,
+          attackReachBase: 90,
+          attackReachPerDrag: 1.15,
+          attackOutDuration: 0.55,
+          attackBackDuration: 0.75,
+          attackStruckPause: 0.35,
           attackArrowColor: "#ff3ec9",
 
           character: {
@@ -311,18 +319,22 @@
             friction: 0.86,
           },
 
-          // физика пикапа: удар мюонов смещает машину
+          // физика пикапа: 5 стадий (0..4).
+          // 2 сильных залпа мюонов (+2) ИЛИ 4–5 жёстких приземлений (+1) → stage 4.
           truckPhys: {
             mass: 42,
             particleMass: 1.1,
-            hitMinSpeed: 380, // мин. скорость частицы, чтобы дать импульс
-            momentumTransfer: 0.85, // доля импульса, уходящая в машину
-            friction: 2.8, // 1/сек, трение на земле
+            hitMinSpeed: 320,
+            strongHitSpeed: 1100, // скорость мюона для «сильного» удара по стадии
+            momentumTransfer: 0.85,
+            friction: 2.8,
             airDrag: 0.6,
             gravity: 1800,
             maxSpeed: 2200,
-            restitution: 0.2, // отскок частицы после удара
-            hitCooldown: 0.04, // сек между импульсами от одной частицы
+            restitution: 0.2,
+            hitCooldown: 0.035,
+            stageHitCooldown: 0.55, // один залп мюонов = одно повышение стадии
+            maxStage: 4,
           },
         };
 
@@ -485,18 +497,28 @@
         pushSkyBand(22, 1.15, 0.32);
         pushSkyBand(34, 0.75, 0.45);
 
-        // пикап — физическое тело на земле
+        // пикап: stage 0..4 (5 состояний), отдельно кабина / кузов / колёса
         const truck = {
           x: 980,
-          y: 0, // верх кузова; выставляется ниже
+          y: 0,
           vx: 0,
           vy: 0,
           w: 150,
+          baseH: 48,
           h: 48,
           cabW: 58,
           bedW: 72,
+          baseWheelR: 12,
           wheelR: 12,
-          roofCrush: 0, // 0..1 деформация крыши кабины
+          stage: 0, // 0 цел … 4 полностью разбит
+          cab: 0, // 0 / 1 помята / 2 уничтожена
+          bed: 0, // 0 / 1 помят / 2 уничтожен
+          wheels: [
+            { on: true, ox: 28 },
+            { on: true, ox: 116 },
+          ],
+          stageHitCd: 0,
+          damage: 0, // stage/4 — для визуала/массы
           onGround: true,
           wheelAngle: 0,
           colorBody: "#1a4a52",
@@ -504,53 +526,167 @@
           colorAccent: "#2ee6d6",
           colorWheel: "#0a1618",
         };
-        truck.y = GROUND_Y() - truck.h;
+        function syncTruckShape() {
+          truck.damage = truck.stage / SETTINGS.truckPhys.maxStage;
+          const d = truck.damage;
+          const cabMul = 1 - truck.cab * 0.22;
+          const bedMul = 1 - truck.bed * 0.12;
+          truck.h = Math.max(12, truck.baseH * (1 - d * 0.55) * cabMul * bedMul);
+          truck.wheelR = truck.baseWheelR * (1 - d * 0.25);
+          if (truck.onGround) truck.y = GROUND_Y() - truck.h;
+        }
+        syncTruckShape();
+
         function truckY() {
           return truck.y;
         }
         function truckRoofY() {
-          // верх кабины — снижается при crush
-          const base = truckY() - 22;
-          return base + truck.roofCrush * 16;
+          const cabFactor = 1 - truck.cab * 0.4 - truck.damage * 0.35;
+          const cabRise = 22 * Math.max(0.15, cabFactor);
+          const sag = truck.cab * 5 + truck.damage * 6;
+          return truckY() - cabRise + sag;
         }
         function truckAABB() {
-          // кабина + кузов целиком
-          const top = truckRoofY();
+          const top = Math.min(truckRoofY(), truckY());
           return {
             x: truck.x,
             y: top,
             w: truck.w,
-            h: GROUND_Y() - top + 4,
+            h: Math.max(6, GROUND_Y() - top + 4),
           };
         }
+        function truckRegionAt(wx) {
+          return wx < truck.x + truck.cabW + 12 ? "cab" : "bed";
+        }
 
-        // обломки крыши — частицы, которые НЕ исчезают
+        // обломки — НЕ исчезают
         const debris = [];
+        const DEBRIS_COLORS = [
+          "#3a7a84",
+          "#2ee6d6",
+          "#8eb8bc",
+          "#1a4a52",
+          "#245a63",
+          "#ffd23f",
+          "#cdeef0",
+          "#0a1e23",
+        ];
 
-        function spawnRoofDebris(impactSpeed) {
-          const n = 18 + Math.min(40, Math.floor(impactSpeed / 40));
-          const roofY = truckRoofY();
-          const cabLeft = truck.x + 18;
-          const cabRight = truck.x + truck.cabW + 10;
+        function spawnTruckDebris(count, hx, hy, nx, ny, impactSpeed) {
+          const n = Math.max(1, Math.min(36, count | 0));
+          const spd = Math.max(80, impactSpeed);
           for (let i = 0; i < n; i++) {
-            const t = Math.random();
+            const spread = (Math.random() - 0.5) * 1.4;
+            const cosA = Math.cos(spread);
+            const sinA = Math.sin(spread);
+            const rx = nx * cosA - ny * sinA;
+            const ry = nx * sinA + ny * cosA;
+            const mag = (0.35 + Math.random() * 0.9) * (90 + spd * 0.22);
             debris.push({
-              x: cabLeft + t * (cabRight - cabLeft),
-              y: roofY + Math.random() * 6,
-              vx: (Math.random() - 0.5) * (180 + impactSpeed * 0.25),
-              vy: -120 - Math.random() * (160 + impactSpeed * 0.2),
-              size: 1.4 + Math.random() * 2.8,
+              x: hx + (Math.random() - 0.5) * 36,
+              y: hy + (Math.random() - 0.5) * 16,
+              vx: rx * mag + (Math.random() - 0.5) * 80,
+              vy: ry * mag - 40 - Math.random() * 160,
+              size: 1.2 + Math.random() * (2 + truck.damage * 2),
               rot: Math.random() * Math.PI * 2,
-              spin: (Math.random() - 0.5) * 10,
-              color:
-                Math.random() > 0.45
-                  ? "#3a7a84"
-                  : Math.random() > 0.5
-                    ? "#2ee6d6"
-                    : "#8eb8bc",
+              spin: (Math.random() - 0.5) * (8 + spd * 0.01),
+              color: DEBRIS_COLORS[(Math.random() * DEBRIS_COLORS.length) | 0],
               grounded: false,
+              kind: "scrap",
             });
           }
+        }
+
+        function ejectWheel(index, nx, ny, impactSpeed) {
+          const w = truck.wheels[index];
+          if (!w || !w.on) return false;
+          w.on = false;
+          const spd = Math.max(120, impactSpeed);
+          const hx = truck.x + w.ox;
+          const hy = truckY() + truck.h - 4;
+          debris.push({
+            x: hx,
+            y: hy,
+            vx: nx * (220 + spd * 0.15) + (Math.random() - 0.5) * 120,
+            vy: ny * (180 + spd * 0.1) - 200 - Math.random() * 120,
+            size: truck.baseWheelR,
+            rot: Math.random() * Math.PI * 2,
+            spin: (Math.random() - 0.5) * 18,
+            color: truck.colorWheel,
+            grounded: false,
+            kind: "wheel",
+          });
+          // мелкие болты от ступицы
+          spawnTruckDebris(5, hx, hy, nx, ny, spd * 0.6);
+          return true;
+        }
+
+        function maybeEjectWheel(nx, ny, impactSpeed, preferIndex) {
+          const attached = [];
+          for (let i = 0; i < truck.wheels.length; i++) {
+            if (truck.wheels[i].on) attached.push(i);
+          }
+          if (!attached.length) return;
+          let idx = preferIndex;
+          if (idx == null || !truck.wheels[idx] || !truck.wheels[idx].on) {
+            idx = attached[(Math.random() * attached.length) | 0];
+          }
+          ejectWheel(idx, nx, ny, impactSpeed);
+        }
+
+        // stages: сколько ступеней добавить (мюон сильный = 2, топот = 1)
+        function hitTruck(stagesAdd, region, nx, ny, impactSpeed, hx, hy) {
+          const len = Math.hypot(nx, ny) || 1;
+          nx /= len;
+          ny /= len;
+          const maxS = SETTINGS.truckPhys.maxStage;
+
+          if (truck.stage >= maxS) {
+            spawnTruckDebris(3, hx, hy, nx, ny, impactSpeed);
+            maybeEjectWheel(nx, ny, impactSpeed);
+            return;
+          }
+
+          const before = truck.stage;
+          truck.stage = Math.min(maxS, truck.stage + stagesAdd);
+
+          if (region === "cab") {
+            truck.cab = Math.min(2, truck.cab + Math.max(1, stagesAdd));
+          } else {
+            truck.bed = Math.min(2, truck.bed + Math.max(1, stagesAdd));
+          }
+
+          // шины срываются начиная со 2 стадии, гарантированно при сильном ударе
+          if (stagesAdd >= 2) {
+            maybeEjectWheel(nx, ny, impactSpeed, region === "cab" ? 0 : 1);
+            if (truck.stage >= 3) maybeEjectWheel(nx, ny, impactSpeed);
+          } else if (truck.stage >= 2 && Math.random() < 0.55) {
+            maybeEjectWheel(nx, ny, impactSpeed, region === "cab" ? 0 : 1);
+          }
+
+          syncTruckShape();
+          const dealt = truck.stage - before;
+          spawnTruckDebris(
+            6 + dealt * 10 + (region === "cab" ? 4 : 2),
+            hx,
+            hy,
+            nx,
+            ny,
+            impactSpeed,
+          );
+        }
+
+        function stompTruck(impactSpeed, footX) {
+          const region = truckRegionAt(footX);
+          hitTruck(
+            1,
+            region,
+            0,
+            1,
+            impactSpeed,
+            footX,
+            region === "cab" ? truckRoofY() : truckY(),
+          );
         }
 
         // ---- персонаж ----
@@ -601,6 +737,8 @@
             this.y = player.y + player.h / 2;
             this.vx = 0;
             this.vy = 0;
+            this.prevX = this.x;
+            this.prevY = this.y;
             this.size =
               SETTINGS.sizeMin +
               Math.random() * (SETTINGS.sizeMax - SETTINGS.sizeMin);
@@ -610,15 +748,33 @@
               Math.random() * (SETTINGS.agilityMax - SETTINGS.agilityMin);
             this.scatterX = (Math.random() * 2 - 1) * SETTINGS.scatterJitter;
             this.scatterY = (Math.random() * 2 - 1) * SETTINGS.scatterJitter;
-            this.mode = "follow"; // 'follow' | 'ground' — после рогатки часть остаётся на земле
+            // follow | ground | attack | struck
+            this.mode = "follow";
+            this.role = "orbit"; // cling | escort | orbit
             this.homeX = 0;
             this.homeY = 0;
-            this.truckHitCd = 0; // кулдаун импульса по пикапу
+            this.truckHitCd = 0;
+            this.struckTimer = 0;
+            this.atk = null;
           }
           setRank(rank, total) {
             this.angle = rank * GOLDEN_ANGLE;
             this.radiusFrac = Math.sqrt((rank + 0.5) / total);
+            const f = total <= 1 ? 0 : rank / total;
+            if (f < SETTINGS.clingFrac) this.role = "cling";
+            else if (f < SETTINGS.clingFrac + SETTINGS.escortFrac)
+              this.role = "escort";
+            else this.role = "orbit";
           }
+        }
+
+        function bezier3(t, a, b, c, d) {
+          const u = 1 - t;
+          return u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d;
+        }
+        function smooth01(t) {
+          t = Math.max(0, Math.min(1, t));
+          return t * t * (3 - 2 * t);
         }
 
         let particles = [];
@@ -689,30 +845,36 @@
           player.facing = dx >= 0 ? 1 : -1;
         }
 
-        // при прыжке: чем сильнее заряд — тем больше роя остаётся на земле
+        // при прыжке: orbit остаются на земле; cling (~10%) всегда с героем вплотную
         function splitSwarmOnJump(charge, jx, jy) {
           const stayFrac = SETTINGS.slingStayAtFullCharge * charge;
           const n = particles.length;
-          const stayCount = Math.min(n - 1, Math.round(n * stayFrac));
           const feet = feetPos();
           const groundR = SETTINGS.idleRadius * SETTINGS.chargeRadiusMin * 1.4;
 
+          const stayPool = [];
           for (let i = 0; i < n; i++) {
-            particles[i].mode = "follow";
+            const p = particles[i];
+            if (p.mode === "attack" || p.mode === "struck") continue;
+            p.mode = "follow";
+            p.atk = null;
+            // cling никогда не оставляем на земле
+            if (p.role !== "cling") stayPool.push(i);
           }
 
-          const idx = new Array(n);
-          for (let i = 0; i < n; i++) idx[i] = i;
+          let stayCount = Math.min(
+            stayPool.length,
+            Math.round(n * stayFrac),
+          );
           for (let i = 0; i < stayCount; i++) {
-            const j = i + Math.floor(Math.random() * (n - i));
-            const tmp = idx[i];
-            idx[i] = idx[j];
-            idx[j] = tmp;
+            const j = i + Math.floor(Math.random() * (stayPool.length - i));
+            const tmp = stayPool[i];
+            stayPool[i] = stayPool[j];
+            stayPool[j] = tmp;
           }
 
-          // отдача на земле — против направления прыжка
           for (let i = 0; i < stayCount; i++) {
-            const p = particles[idx[i]];
+            const p = particles[stayPool[i]];
             p.mode = "ground";
             const a = p.angle;
             p.homeX = feet.x + Math.cos(a) * groundR * p.radiusFrac + p.jitterX;
@@ -723,10 +885,13 @@
             p.vy -= jy * kick;
           }
 
-          // летящие с героем — вдоль прыжка
-          for (let i = stayCount; i < n; i++) {
-            const p = particles[idx[i]];
-            const boost = 220 + Math.random() * 300 * charge;
+          for (let i = 0; i < n; i++) {
+            const p = particles[i];
+            if (p.mode !== "follow") continue;
+            const boost =
+              p.role === "cling"
+                ? 40 + Math.random() * 60
+                : 180 + Math.random() * 260 * charge;
             p.vx += jx * boost;
             p.vy += jy * boost;
           }
@@ -734,7 +899,10 @@
 
         function recallSwarm() {
           for (let i = 0; i < particles.length; i++) {
-            particles[i].mode = "follow";
+            const p = particles[i];
+            if (p.mode === "attack") continue;
+            p.mode = "follow";
+            p.atk = null;
           }
         }
 
@@ -763,10 +931,11 @@
 
         const attackIndexPool = [];
         function triggerAttack(nx, ny, dist) {
-          // бьют только частицы, следующие за героем
+          // бьют follow-частицы (кроме cling — те остаются у тела)
           const followers = [];
           for (let i = 0; i < particles.length; i++) {
-            if (particles[i].mode === "follow") followers.push(i);
+            const p = particles[i];
+            if (p.mode === "follow" && p.role !== "cling") followers.push(i);
           }
           const n = followers.length;
           const hitCount = Math.min(n, Math.round(n * SETTINGS.forceHit));
@@ -784,6 +953,10 @@
             attackIndexPool[j] = tmp;
           }
 
+          const reach =
+            (SETTINGS.attackReachBase + dist * SETTINGS.attackReachPerDrag) *
+            impulseMult;
+
           for (let i = 0; i < hitCount; i++) {
             const p = particles[followers[attackIndexPool[i]]];
             const spread = (Math.random() - 0.5) * spreadAngle;
@@ -791,13 +964,156 @@
               sinA = Math.sin(spread);
             const rx = nx * cosA - ny * sinA;
             const ry = nx * sinA + ny * cosA;
-            const mag =
-              SETTINGS.attackImpulseStrength *
-              impulseMult *
-              SETTINGS.attackDistanceMultiplier *
-              (0.7 + Math.random() * 0.6);
-            p.vx += rx * mag;
-            p.vy += ry * mag;
+            const perpX = -ry;
+            const perpY = rx;
+            const curve = (Math.random() - 0.5) * 50;
+            const len = reach * (0.75 + Math.random() * 0.45);
+
+            p.mode = "attack";
+            p.vx = 0;
+            p.vy = 0;
+            p.atk = {
+              phase: "out",
+              t: 0,
+              dur: SETTINGS.attackOutDuration * (0.85 + Math.random() * 0.3),
+              p0x: p.x,
+              p0y: p.y,
+              p1x: p.x + rx * len * 0.28 + perpX * curve,
+              p1y: p.y + ry * len * 0.28 + perpY * curve,
+              p2x: p.x + rx * len * 0.72 + perpX * curve * 0.25,
+              p2y: p.y + ry * len * 0.72 + perpY * curve * 0.25,
+              p3x: p.x + rx * len,
+              p3y: p.y + ry * len,
+              dirX: rx,
+              dirY: ry,
+            };
+            p.prevX = p.x;
+            p.prevY = p.y;
+          }
+        }
+
+        function beginAttackReturn(p) {
+          const bodyX = player.x + player.w / 2;
+          const bodyY = player.y + player.h * 0.35;
+          const dx = bodyX - p.x;
+          const dy = bodyY - p.y;
+          const dist = Math.hypot(dx, dy) || 1;
+          const mx = (p.x + bodyX) * 0.5;
+          const my = (p.y + bodyY) * 0.5;
+          // мягкая дуга возврата
+          const lift = -40 - Math.random() * 50;
+          p.atk = {
+            phase: "back",
+            t: 0,
+            dur: SETTINGS.attackBackDuration * (0.85 + Math.random() * 0.3),
+            p0x: p.x,
+            p0y: p.y,
+            p1x: p.x + dx * 0.25,
+            p1y: p.y + dy * 0.25 + lift,
+            p2x: mx + (Math.random() - 0.5) * 30,
+            p2y: my + lift * 0.5,
+            p3x: bodyX,
+            p3y: bodyY,
+            dirX: dx / dist,
+            dirY: dy / dist,
+          };
+          p.mode = "attack";
+        }
+
+        function strikeParticleStop(p) {
+          p.vx = 0;
+          p.vy = 0;
+          p.mode = "struck";
+          p.struckTimer = SETTINGS.attackStruckPause;
+          p.atk = null;
+        }
+
+        function attackHitsWorld(p, x0, y0, x1, y1, dt) {
+          const box = truckAABB();
+          const hitsTruck =
+            (x1 > box.x &&
+              x1 < box.x + box.w &&
+              y1 > box.y &&
+              y1 < box.y + box.h) ||
+            (x0 > box.x &&
+              x0 < box.x + box.w &&
+              y0 > box.y &&
+              y0 < box.y + box.h);
+          if (hitsTruck) {
+            const spd = Math.hypot(x1 - x0, y1 - y0) / Math.max(dt, 1e-4);
+            const nx = p.atk ? p.atk.dirX : x1 - x0;
+            const ny = p.atk ? p.atk.dirY : y1 - y0;
+            const nlen = Math.hypot(nx, ny) || 1;
+            truck.vx += (nx / nlen) * Math.min(40, spd * 0.02);
+            truck.vy += (ny / nlen) * Math.min(20, spd * 0.01);
+            if (
+              spd >= SETTINGS.truckPhys.strongHitSpeed * 0.55 &&
+              truck.stageHitCd <= 0
+            ) {
+              hitTruck(
+                2,
+                truckRegionAt(x1),
+                nx / nlen,
+                ny / nlen,
+                spd,
+                x1,
+                y1,
+              );
+              truck.stageHitCd = SETTINGS.truckPhys.stageHitCooldown;
+            }
+            return true;
+          }
+
+          for (let i = 0; i < buildings.length; i++) {
+            const b = buildings[i];
+            if (
+              x1 > b.x &&
+              x1 < b.x + b.w &&
+              y1 > b.y - 2 &&
+              y1 < b.y + 16 &&
+              y1 >= y0 - 2
+            ) {
+              return true;
+            }
+          }
+
+          if (y1 >= GROUND_Y() - 2 && y1 > y0) return true;
+          return false;
+        }
+
+        function updateAttackParticle(p, dt) {
+          if (!p.atk) {
+            p.mode = "follow";
+            return;
+          }
+          const atk = p.atk;
+          p.prevX = p.x;
+          p.prevY = p.y;
+          atk.t += dt / atk.dur;
+          const rawT = Math.min(1, atk.t);
+          // плавный разгон и мягкое замедление (smoothstep по параметру Безье)
+          const te = smooth01(rawT);
+          p.x = bezier3(te, atk.p0x, atk.p1x, atk.p2x, atk.p3x);
+          p.y = bezier3(te, atk.p0y, atk.p1y, atk.p2y, atk.p3y);
+          p.vx = (p.x - p.prevX) / Math.max(dt, 1e-4);
+          p.vy = (p.y - p.prevY) / Math.max(dt, 1e-4);
+
+          if (attackHitsWorld(p, p.prevX, p.prevY, p.x, p.y, dt)) {
+            p.x = p.prevX;
+            p.y = p.prevY;
+            strikeParticleStop(p);
+            return;
+          }
+
+          if (rawT >= 1) {
+            if (atk.phase === "out") {
+              beginAttackReturn(p);
+            } else {
+              p.mode = "follow";
+              p.atk = null;
+              p.vx *= 0.2;
+              p.vy *= 0.2;
+            }
           }
         }
 
@@ -837,14 +1153,11 @@
           // facing задаёт курсор; A/D только двигают
 
           const targetVx = ix * ch.speed;
-          // на земле при заряде почти стоим — целимся
-          const moveScale = keys.jump && player.onGround ? 0.25 : 1;
 
           // В воздухе НЕ тянем vx к 0 — иначе парабола «ломается» и герой падает раньше дуги.
-          // На земле — обычный разгон/торможение; в воздухе — лишь лёгкая подруливание A/D.
+          // Заряд SPACE не мешает бегу — можно целиться на ходу.
           if (player.onGround) {
-            player.vx +=
-              (targetVx * moveScale - player.vx) * Math.min(1, 14 * dt);
+            player.vx += (targetVx - player.vx) * Math.min(1, 14 * dt);
           } else if (ix !== 0) {
             player.vx += ix * ch.speed * ch.airControl * 2.2 * dt;
           }
@@ -902,20 +1215,17 @@
               player.vy >= 0;
 
             if (wasAbove && nowOverlaps) {
-              // жёсткое приземление на пикап — мнётся крыша, летят обломки (не исчезают)
+              // топот с высоты: +1 стадия (нужно 4–5 прыжков до конца)
               if (
                 (s.kind === "truck_roof" || s.kind === "truck_bed") &&
                 player.vy >= ch.crushFallSpeed
               ) {
                 const impact = player.vy;
-                const add = Math.min(1 - truck.roofCrush, 0.28 + impact / 2200);
-                if (add > 0.02) {
-                  truck.roofCrush = Math.min(1, truck.roofCrush + add);
-                  spawnRoofDebris(impact);
-                  player.landFlash = 0.4;
-                  // сам герой тоже чуть толкает машину вниз/вбок
-                  truck.vy += impact * 0.04;
-                }
+                const footX = player.x + player.w * 0.5;
+                stompTruck(impact, footX);
+                player.landFlash = 0.4;
+                truck.vy += impact * 0.05;
+                truck.vx += player.facing * impact * 0.02;
               }
 
               player.y = s.y - player.h;
@@ -1000,7 +1310,6 @@
         }
 
         function updateSwarm(dt) {
-          // заряд SPACE: весь рой уплотняется у ног — это и есть «загрузка» прыжка
           const charging = keys.jump && player.onGround && jumpCharge > 0.01;
           const feet = feetPos();
           const bodyX = player.x + player.w / 2;
@@ -1009,8 +1318,7 @@
 
           let targetScale = 1;
           if (charging) {
-            targetScale =
-              1 - (1 - SETTINGS.chargeRadiusMin) * jumpCharge;
+            targetScale = 1 - (1 - SETTINGS.chargeRadiusMin) * jumpCharge;
           }
           if (pointer.down) targetScale *= SETTINGS.holdRadiusFactor;
 
@@ -1024,7 +1332,8 @@
               : SETTINGS.idleRotationSpeed;
           diskAngleOffset += rotSpeed * dt;
 
-          const cohesionTarget = charging ? 1 : speed > 520 ? 0.35 : 1;
+          // одно облако: при беге orbit отстаёт, cling/escort держат ту же форму диска
+          const cohesionTarget = charging ? 1 : speed > 520 ? 0.28 : 1;
           const cohesionRate =
             cohesionTarget < cohesion
               ? SETTINGS.cohesionFallSpeed
@@ -1034,48 +1343,69 @@
 
           const r = SETTINGS.idleRadius * currentRadiusScale;
 
+          let leadX, leadY;
+          if (charging) {
+            leadX = feet.x;
+            leadY = feet.y;
+          } else if (pointer.aiming) {
+            leadX = pointer.aimAnchorX;
+            leadY = pointer.aimAnchorY;
+          } else {
+            leadX = bodyX;
+            leadY = bodyY;
+          }
+
           for (let i = 0; i < particles.length; i++) {
             const p = particles[i];
-            let leadX, leadY, useR;
+            p.twinklePhase += SETTINGS.twinkleSpeed * dt;
+            if (p.truckHitCd > 0) p.truckHitCd -= dt;
 
-            if (p.mode === "ground") {
-              leadX = p.homeX;
-              leadY = p.homeY;
-              useR = 0;
-            } else if (charging) {
-              leadX = feet.x;
-              leadY = feet.y;
-              useR = r;
-            } else if (pointer.aiming) {
-              leadX = pointer.aimAnchorX;
-              leadY = pointer.aimAnchorY;
-              useR = r;
-            } else {
-              leadX = bodyX;
-              leadY = bodyY;
-              useR = r;
+            if (p.mode === "attack") {
+              updateAttackParticle(p, dt);
+              continue;
+            }
+            if (p.mode === "struck") {
+              p.vx = 0;
+              p.vy = 0;
+              p.struckTimer -= dt;
+              if (p.struckTimer <= 0) p.mode = "follow";
+              continue;
             }
 
-            const a = p.angle + diskAngleOffset * rotationDirection(p);
-            const formX =
-              leadX + Math.cos(a) * useR * p.radiusFrac + p.jitterX;
-            const formY =
-              leadY + Math.sin(a) * useR * p.radiusFrac + p.jitterY;
-            const chaseX = leadX + p.scatterX;
-            const chaseY = leadY + p.scatterY;
-            const tx =
-              p.mode === "ground"
-                ? p.homeX
-                : chaseX + (formX - chaseX) * cohesion;
-            const ty =
-              p.mode === "ground"
-                ? p.homeY
-                : chaseY + (formY - chaseY) * cohesion;
+            let tx, ty, stiff;
 
-            let stiff = SETTINGS.stiffness;
-            if (p.mode === "ground") stiff *= 0.55;
-            else if (charging) stiff *= 2.6;
-            else if (pointer.down) stiff *= 1.6;
+            if (p.mode === "ground") {
+              tx = p.homeX;
+              ty = p.homeY;
+              stiff = SETTINGS.stiffness * 0.55;
+            } else {
+              const a = p.angle + diskAngleOffset * rotationDirection(p);
+              const formX =
+                leadX + Math.cos(a) * r * p.radiusFrac + p.jitterX;
+              const formY =
+                leadY + Math.sin(a) * r * p.radiusFrac + p.jitterY;
+
+              if (p.role === "cling") {
+                // та же точка облака, почти без лага
+                tx = formX;
+                ty = formY;
+                stiff = SETTINGS.stiffness * 3.2;
+              } else if (p.role === "escort") {
+                tx = formX;
+                ty = formY;
+                stiff = SETTINGS.stiffness * 2.0;
+              } else {
+                const chaseX = leadX + p.scatterX;
+                const chaseY = leadY + p.scatterY;
+                tx = chaseX + (formX - chaseX) * cohesion;
+                ty = chaseY + (formY - chaseY) * cohesion;
+                stiff = SETTINGS.stiffness * (charging ? 2.4 : 0.75);
+              }
+
+              if (charging) stiff *= 1.15;
+              if (pointer.down) stiff *= 1.35;
+            }
+
             const fx =
               (tx - p.x) * stiff * p.agility - p.vx * SETTINGS.damping;
             const fy =
@@ -1089,28 +1419,31 @@
               p.vx *= s;
               p.vy *= s;
             }
+            p.prevX = p.x;
+            p.prevY = p.y;
             p.x += p.vx * dt;
             p.y += p.vy * dt;
-            p.twinklePhase += SETTINGS.twinkleSpeed * dt;
-            if (p.truckHitCd > 0) p.truckHitCd -= dt;
           }
         }
 
-        // удар мюонов по пикапу: импульс зависит от скорости/направления частицы
+        // удар мюонов: всегда толкает; сильный залп (+stageHitCd) даёт +2 стадии
         function resolveMuonTruckHits() {
           const phys = SETTINGS.truckPhys;
           const box = truckAABB();
           const cx = box.x + box.w * 0.5;
           const cy = box.y + box.h * 0.45;
+          const mass = phys.mass * (1 - truck.damage * 0.45);
+          let strongHit = null;
 
           for (let i = 0; i < particles.length; i++) {
             const p = particles[i];
+            // удар по Безье обрабатывает коллизии сам
+            if (p.mode === "attack" || p.mode === "struck") continue;
             if (p.truckHitCd > 0) continue;
 
             const speed = Math.hypot(p.vx, p.vy);
             if (speed < phys.hitMinSpeed) continue;
 
-            // грубый AABB частицы
             const pr = p.size + 2;
             if (
               p.x + pr < box.x ||
@@ -1121,24 +1454,31 @@
               continue;
             }
 
-            // только если частица летит «в» машину (сближается с центром)
             const toX = cx - p.x;
             const toY = cy - p.y;
             const closing = p.vx * toX + p.vy * toY;
             if (closing <= 0) continue;
 
-            const invMass = 1 / phys.mass;
-            const scale =
-              phys.particleMass * phys.momentumTransfer * invMass;
-            truck.vx += p.vx * scale;
-            truck.vy += p.vy * scale * 0.55; // вертикаль слабее — машина тяжёлая
+            const nx = p.vx / speed;
+            const ny = p.vy / speed;
 
-            // отскок / гашение мюона
+            if (
+              speed >= phys.strongHitSpeed &&
+              truck.stageHitCd <= 0 &&
+              (!strongHit || speed > strongHit.speed)
+            ) {
+              strongHit = { nx, ny, speed, x: p.x, y: p.y };
+            }
+
+            const scale =
+              (phys.particleMass * phys.momentumTransfer) / mass;
+            truck.vx += p.vx * scale;
+            truck.vy += p.vy * scale * 0.55;
+
             p.vx *= -phys.restitution;
             p.vy *= -phys.restitution;
             p.truckHitCd = phys.hitCooldown;
 
-            // вытолкнуть наружу по ближайшей стороне
             const dl = p.x - box.x;
             const dr = box.x + box.w - p.x;
             const dt_ = p.y - box.y;
@@ -1148,6 +1488,19 @@
             else if (m === dr) p.x = box.x + box.w + pr;
             else if (m === dt_) p.y = box.y - pr;
             else p.y = box.y + box.h + pr;
+          }
+
+          if (strongHit && truck.stageHitCd <= 0) {
+            hitTruck(
+              2,
+              truckRegionAt(strongHit.x),
+              strongHit.nx,
+              strongHit.ny,
+              strongHit.speed,
+              strongHit.x,
+              strongHit.y,
+            );
+            truck.stageHitCd = phys.stageHitCooldown;
           }
 
           const sp = Math.hypot(truck.vx, truck.vy);
@@ -1161,6 +1514,7 @@
         function updateTruck(dt) {
           const phys = SETTINGS.truckPhys;
           const prevX = truck.x;
+          if (truck.stageHitCd > 0) truck.stageHitCd -= dt;
 
           truck.vy += phys.gravity * dt;
           truck.x += truck.vx * dt;
@@ -1168,10 +1522,10 @@
 
           const gy = GROUND_Y();
           if (truck.y + truck.h >= gy) {
-            truck.y = gy - truck.h;
+            truck.onGround = true;
+            syncTruckShape();
             if (truck.vy > 0) truck.vy *= -0.15;
             if (Math.abs(truck.vy) < 40) truck.vy = 0;
-            truck.onGround = true;
             truck.vx *= Math.exp(-phys.friction * dt);
             if (Math.abs(truck.vx) < 8) truck.vx = 0;
           } else {
@@ -1385,104 +1739,177 @@
         }
 
         function drawTruck() {
+          const d = truck.damage;
+          const cab = truck.cab; // 0..2
+          const bed = truck.bed; // 0..2
           const x = truck.x - camera.x;
           const y = truckY() - camera.y;
-          const crush = truck.roofCrush;
           const roofTop = truckRoofY() - camera.y;
+          const gy = GROUND_Y() - camera.y;
+
+          const lean =
+            (bed - cab) * 0.04 + (truck.wheels[0].on ? 0 : 0.05) - (truck.wheels[1].on ? 0 : 0.06);
+          const sink = d * 4 + (!truck.wheels[0].on && !truck.wheels[1].on ? 3 : 0);
 
           ctx.save();
+          ctx.translate(x + truck.w * 0.5, y + truck.h);
+          ctx.rotate(lean);
+          ctx.translate(-(x + truck.w * 0.5), -(y + truck.h) + sink);
 
-          // тень
           ctx.fillStyle = "rgba(0,0,0,0.35)";
           ctx.beginPath();
-          ctx.ellipse(x + truck.w / 2, GROUND_Y() - camera.y - 2, 60, 6, 0, 0, Math.PI * 2);
+          ctx.ellipse(x + truck.w / 2, gy - sink - 2, 58 + d * 8, 5 + d, 0, 0, Math.PI * 2);
           ctx.fill();
 
-          // кузов / bed
-          ctx.fillStyle = truck.colorBody;
-          ctx.fillRect(x + truck.cabW - 4, y + 8, truck.bedW + 20, truck.h - 14);
-          // борт кузова
-          ctx.strokeStyle = truck.colorAccent;
-          ctx.globalAlpha = 0.35;
-          ctx.strokeRect(x + truck.cabW - 2, y + 8, truck.bedW + 16, 16);
-          ctx.globalAlpha = 1;
+          const bedTop = y + 6 + bed * 3 + d * 2;
+          const bedH = Math.max(7, truck.h - 10 - bed * 4 - d * 3);
+          const frameY = y + truck.h - 8 + d * 2;
 
-          // кабина
-          const cabH = 22 - crush * 14;
-          ctx.fillStyle = truck.colorCab;
-          ctx.beginPath();
-          ctx.moveTo(x + 10, y + truck.h - 10);
-          ctx.lineTo(x + 10, roofTop + cabH * 0.15);
-          // крыша — продавлена
-          const sag = crush * 10;
-          ctx.quadraticCurveTo(
-            x + 10 + truck.cabW * 0.5,
-            roofTop + sag,
-            x + 10 + truck.cabW,
-            roofTop + cabH * 0.1,
-          );
-          ctx.lineTo(x + 14 + truck.cabW, y + 10);
-          ctx.lineTo(x + truck.cabW + 8, y + truck.h - 10);
-          ctx.closePath();
-          ctx.fill();
-
-          // лобовое
-          ctx.fillStyle = crush > 0.4 ? "#1a3038" : "rgba(46, 230, 214, 0.25)";
-          ctx.fillRect(x + 20, roofTop + 4 + sag * 0.3, 28, Math.max(4, 12 - crush * 8));
-
-          // деформированные складки крыши
-          if (crush > 0.05) {
-            ctx.strokeStyle = "rgba(255, 62, 201, 0.55)";
-            ctx.lineWidth = 1.5;
-            ctx.beginPath();
-            ctx.moveTo(x + 14, roofTop + 2);
-            ctx.quadraticCurveTo(
-              x + 14 + truck.cabW * 0.4,
-              roofTop + sag + 6,
-              x + 10 + truck.cabW - 4,
-              roofTop + 3,
-            );
-            ctx.stroke();
-            ctx.strokeStyle = "rgba(46, 230, 214, 0.4)";
-            ctx.beginPath();
-            ctx.moveTo(x + 18, roofTop + sag + 2);
-            ctx.lineTo(x + 40, roofTop + sag + 8);
-            ctx.lineTo(x + 55, roofTop + sag + 1);
-            ctx.stroke();
-          }
-
-          // бампер / рама
+          // рама всегда
           ctx.fillStyle = "#0a1e23";
-          ctx.fillRect(x + 6, y + truck.h - 12, truck.w - 10, 8);
+          ctx.fillRect(x + 8, frameY, truck.w - 14, Math.max(4, 7 - d * 2));
 
-          // колёса (крутятся от vx)
-          for (const wx of [x + 28, x + truck.w - 34]) {
-            const wy = y + truck.h - 2;
-            ctx.fillStyle = truck.colorWheel;
+          // --- зад / кузов ---
+          if (bed < 2) {
+            ctx.fillStyle = bed === 0 ? truck.colorBody : "#163840";
             ctx.beginPath();
-            ctx.arc(wx, wy, truck.wheelR, 0, Math.PI * 2);
+            ctx.moveTo(x + truck.cabW - 2, bedTop + bed * 2);
+            ctx.lineTo(x + truck.w - 8 - bed * 4, bedTop + bed * 4);
+            ctx.lineTo(x + truck.w - 4, bedTop + bedH);
+            ctx.lineTo(x + truck.cabW - 6, bedTop + bedH - bed);
+            ctx.closePath();
             ctx.fill();
-            ctx.strokeStyle = truck.colorAccent;
-            ctx.globalAlpha = 0.55;
-            ctx.beginPath();
-            ctx.arc(wx, wy, truck.wheelR - 3, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.beginPath();
-            ctx.moveTo(wx, wy);
-            ctx.lineTo(
-              wx + Math.cos(truck.wheelAngle) * (truck.wheelR - 4),
-              wy + Math.sin(truck.wheelAngle) * (truck.wheelR - 4),
-            );
+            ctx.strokeStyle = "rgba(46, 230, 214, 0.25)";
+            ctx.globalAlpha = 0.5;
             ctx.stroke();
             ctx.globalAlpha = 1;
+            if (bed >= 1) {
+              ctx.strokeStyle = "rgba(0,0,0,0.45)";
+              ctx.beginPath();
+              ctx.moveTo(x + 80, bedTop + 2);
+              ctx.quadraticCurveTo(x + 100, bedTop + 10, x + 130, bedTop + 3);
+              ctx.stroke();
+            }
+          } else {
+            // уничтоженный зад — обломки рамы
+            ctx.fillStyle = "#12262c";
+            ctx.beginPath();
+            ctx.moveTo(x + truck.cabW + 4, frameY - 2);
+            ctx.lineTo(x + truck.w - 20, frameY + 2);
+            ctx.lineTo(x + truck.w - 28, frameY + 6);
+            ctx.lineTo(x + truck.cabW + 10, frameY + 5);
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = "rgba(46, 230, 214, 0.2)";
+            ctx.stroke();
           }
 
-          // фара
-          ctx.fillStyle = "#ffe08a";
-          ctx.shadowColor = "#ffe08a";
-          ctx.shadowBlur = 10;
-          ctx.fillRect(x + 8, y + 18, 6, 5);
-          ctx.shadowBlur = 0;
+          // --- кабина ---
+          if (cab < 2) {
+            const sag = cab * 6 + d * 4;
+            ctx.fillStyle = cab === 0 ? truck.colorCab : "#1a333a";
+            ctx.beginPath();
+            ctx.moveTo(x + 10, frameY);
+            ctx.lineTo(x + 12, roofTop + 2 + cab * 3);
+            ctx.quadraticCurveTo(
+              x + 12 + truck.cabW * 0.45,
+              roofTop + sag + cab * 3,
+              x + 10 + truck.cabW,
+              roofTop + 3 + cab * 4,
+            );
+            ctx.lineTo(x + 12 + truck.cabW, bedTop + 4);
+            ctx.lineTo(x + truck.cabW + 4, frameY);
+            ctx.closePath();
+            ctx.fill();
+
+            const winH = Math.max(2, 11 - cab * 4 - d * 3);
+            ctx.fillStyle = cab >= 1 ? "#152228" : "rgba(46, 230, 214, 0.22)";
+            ctx.fillRect(x + 18, roofTop + 5 + sag * 0.3, 26, winH);
+            if (cab >= 1) {
+              ctx.strokeStyle = "rgba(205, 238, 240, 0.35)";
+              ctx.beginPath();
+              ctx.moveTo(x + 20, roofTop + 6);
+              ctx.lineTo(x + 32, roofTop + 6 + winH);
+              ctx.moveTo(x + 28, roofTop + 5);
+              ctx.lineTo(x + 42, roofTop + 10);
+              ctx.stroke();
+            }
+            if (cab >= 1) {
+              ctx.strokeStyle = "rgba(0,0,0,0.4)";
+              ctx.beginPath();
+              ctx.moveTo(x + 14, roofTop + 3);
+              ctx.quadraticCurveTo(x + 30, roofTop + sag + 6, x + 50, roofTop + 5);
+              ctx.stroke();
+            }
+
+            if (cab === 0) {
+              ctx.fillStyle = "#ffe08a";
+              ctx.shadowColor = "#ffe08a";
+              ctx.shadowBlur = 8;
+              ctx.fillRect(x + 8, y + 16, 6, 5);
+              ctx.shadowBlur = 0;
+            } else {
+              ctx.fillStyle = "#5a4a28";
+              ctx.fillRect(x + 8, y + 18 + cab * 2, 6, 3);
+            }
+          } else {
+            // кабина снесена — торчит смятый короб
+            ctx.fillStyle = "#15262c";
+            ctx.beginPath();
+            ctx.moveTo(x + 12, frameY);
+            ctx.lineTo(x + 16, frameY - 8);
+            ctx.lineTo(x + truck.cabW - 4, frameY - 5);
+            ctx.lineTo(x + truck.cabW + 2, frameY);
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = "rgba(255, 62, 201, 0.25)";
+            ctx.stroke();
+          }
+
+          // колёса — только те, что ещё на месте
+          for (let i = 0; i < truck.wheels.length; i++) {
+            const wh = truck.wheels[i];
+            if (!wh.on) continue;
+            const wx = x + wh.ox;
+            const wy = y + truck.h - 1;
+            const flat = 0.15 + d * 0.2 + (cab + bed) * 0.05;
+            ctx.fillStyle = truck.colorWheel;
+            ctx.beginPath();
+            ctx.ellipse(
+              wx,
+              wy,
+              truck.wheelR,
+              Math.max(3, truck.wheelR * (1 - flat)),
+              0,
+              0,
+              Math.PI * 2,
+            );
+            ctx.fill();
+            ctx.strokeStyle = "rgba(46, 230, 214, 0.4)";
+            ctx.beginPath();
+            ctx.ellipse(wx, wy, truck.wheelR - 3, Math.max(2, truck.wheelR * (1 - flat) - 2), 0, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+
+          // ступицы без шин
+          for (let i = 0; i < truck.wheels.length; i++) {
+            if (truck.wheels[i].on) continue;
+            const wx = x + truck.wheels[i].ox;
+            const wy = y + truck.h - 2;
+            ctx.fillStyle = "#2a3a40";
+            ctx.beginPath();
+            ctx.arc(wx, wy, 4, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          if (truck.stage >= 3) {
+            ctx.fillStyle = "#1a3038";
+            ctx.save();
+            ctx.translate(x - 6, frameY + 2);
+            ctx.rotate(-0.5);
+            ctx.fillRect(0, 0, 12, 4);
+            ctx.restore();
+          }
 
           ctx.restore();
         }
@@ -1491,14 +1918,32 @@
           for (const p of debris) {
             const sx = p.x - camera.x;
             const sy = p.y - camera.y;
-            if (sx < -20 || sx > W + 20 || sy < -20 || sy > H + 20) continue;
+            if (sx < -40 || sx > W + 40 || sy < -40 || sy > H + 40) continue;
             ctx.save();
             ctx.translate(sx, sy);
             ctx.rotate(p.rot);
-            ctx.fillStyle = p.color;
-            ctx.shadowColor = p.color;
-            ctx.shadowBlur = 6;
-            ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.7);
+            if (p.kind === "wheel") {
+              ctx.fillStyle = p.color;
+              ctx.shadowColor = "#2ee6d6";
+              ctx.shadowBlur = 8;
+              ctx.beginPath();
+              ctx.arc(0, 0, p.size, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.strokeStyle = "rgba(46, 230, 214, 0.45)";
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.arc(0, 0, p.size - 3, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.beginPath();
+              ctx.moveTo(0, 0);
+              ctx.lineTo(p.size - 4, 0);
+              ctx.stroke();
+            } else {
+              ctx.fillStyle = p.color;
+              ctx.shadowColor = p.color;
+              ctx.shadowBlur = 6;
+              ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.7);
+            }
             ctx.restore();
           }
         }
@@ -1573,8 +2018,7 @@
         function drawPlayer() {
           const x = player.x - camera.x;
           const y = player.y - camera.y;
-          const running =
-            player.onGround && Math.abs(player.vx) > 25 && !keys.jump;
+          const running = player.onGround && Math.abs(player.vx) > 25;
           const air = !player.onGround;
           // тело смотрит в сторону бега; в покое — куда курсор по X
           const bodyFacing =
