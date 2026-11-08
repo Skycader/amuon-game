@@ -233,8 +233,8 @@
       <div class="eyebrow">// controls</div>
       <div class="hint">
         <b>A/D</b> или стрелки — бег<br />
-        зажми <b>SPACE</b> — рой к ногам<br />
-        отпусти — прыжок (0.5с = макс. высота)
+        курсор — куда смотрит / прыгает<br />
+        <b>SPACE</b> — заряд, отпусти — прыжок по прицелу
       </div>
     </div>
 
@@ -310,6 +310,20 @@
             bounce: 0.28,
             friction: 0.86,
           },
+
+          // физика пикапа: удар мюонов смещает машину
+          truckPhys: {
+            mass: 42,
+            particleMass: 1.1,
+            hitMinSpeed: 380, // мин. скорость частицы, чтобы дать импульс
+            momentumTransfer: 0.85, // доля импульса, уходящая в машину
+            friction: 2.8, // 1/сек, трение на земле
+            airDrag: 0.6,
+            gravity: 1800,
+            maxSpeed: 2200,
+            restitution: 0.2, // отскок частицы после удара
+            hitCooldown: 0.04, // сек между импульсами от одной частицы
+          },
         };
 
         const canvas = document.getElementById("field");
@@ -320,6 +334,7 @@
         window.addEventListener("resize", () => {
           W = canvas.width = window.innerWidth;
           H = canvas.height = window.innerHeight;
+          if (truck.onGround) truck.y = GROUND_Y() - truck.h;
         });
 
         // ---- ввод ----
@@ -470,31 +485,43 @@
         pushSkyBand(22, 1.15, 0.32);
         pushSkyBand(34, 0.75, 0.45);
 
-        // пикап
+        // пикап — физическое тело на земле
         const truck = {
           x: 980,
+          y: 0, // верх кузова; выставляется ниже
+          vx: 0,
+          vy: 0,
           w: 150,
           h: 48,
           cabW: 58,
           bedW: 72,
           wheelR: 12,
           roofCrush: 0, // 0..1 деформация крыши кабины
+          onGround: true,
+          wheelAngle: 0,
           colorBody: "#1a4a52",
           colorCab: "#245a63",
           colorAccent: "#2ee6d6",
           colorWheel: "#0a1618",
         };
+        truck.y = GROUND_Y() - truck.h;
         function truckY() {
-          return GROUND_Y() - truck.h;
+          return truck.y;
         }
         function truckRoofY() {
           // верх кабины — снижается при crush
           const base = truckY() - 22;
           return base + truck.roofCrush * 16;
         }
-        function truckPlatformTop() {
-          // стоять можно на кузове / крыше
-          return truckRoofY();
+        function truckAABB() {
+          // кабина + кузов целиком
+          const top = truckRoofY();
+          return {
+            x: truck.x,
+            y: top,
+            w: truck.w,
+            h: GROUND_Y() - top + 4,
+          };
         }
 
         // обломки крыши — частицы, которые НЕ исчезают
@@ -535,7 +562,10 @@
           w: SETTINGS.character.width,
           h: SETTINGS.character.height,
           onGround: false,
+          onTruck: false,
           facing: 1,
+          aimAngle: -Math.PI / 2, // куда смотрит голова (atan2)
+          runPhase: 0,
           landFlash: 0,
         };
         player.y = GROUND_Y() - player.h;
@@ -583,6 +613,7 @@
             this.mode = "follow"; // 'follow' | 'ground' — после рогатки часть остаётся на земле
             this.homeX = 0;
             this.homeY = 0;
+            this.truckHitCd = 0; // кулдаун импульса по пикапу
           }
           setRank(rank, total) {
             this.angle = rank * GOLDEN_ANGLE;
@@ -640,8 +671,26 @@
           };
         }
 
+        function cursorWorld() {
+          return {
+            x: pointer.screenX + camera.x,
+            y: pointer.screenY + camera.y,
+          };
+        }
+
+        function updateAimFromCursor() {
+          const cx = player.x + player.w / 2;
+          const cy = player.y + player.h * 0.4;
+          const m = cursorWorld();
+          const dx = m.x - cx;
+          const dy = m.y - cy;
+          if (Math.hypot(dx, dy) < 6) return;
+          player.aimAngle = Math.atan2(dy, dx);
+          player.facing = dx >= 0 ? 1 : -1;
+        }
+
         // при прыжке: чем сильнее заряд — тем больше роя остаётся на земле
-        function splitSwarmOnJump(charge) {
+        function splitSwarmOnJump(charge, jx, jy) {
           const stayFrac = SETTINGS.slingStayAtFullCharge * charge;
           const n = particles.length;
           const stayCount = Math.min(n - 1, Math.round(n * stayFrac));
@@ -661,6 +710,7 @@
             idx[j] = tmp;
           }
 
+          // отдача на земле — против направления прыжка
           for (let i = 0; i < stayCount; i++) {
             const p = particles[idx[i]];
             p.mode = "ground";
@@ -668,12 +718,17 @@
             p.homeX = feet.x + Math.cos(a) * groundR * p.radiusFrac + p.jitterX;
             p.homeY =
               feet.y + Math.sin(a) * groundR * p.radiusFrac * 0.55 + p.jitterY;
-            p.vy += 80 + Math.random() * 120;
+            const kick = 90 + Math.random() * 140;
+            p.vx -= jx * kick;
+            p.vy -= jy * kick;
           }
 
+          // летящие с героем — вдоль прыжка
           for (let i = stayCount; i < n; i++) {
             const p = particles[idx[i]];
-            p.vy -= 200 + Math.random() * 280 * charge;
+            const boost = 220 + Math.random() * 300 * charge;
+            p.vx += jx * boost;
+            p.vy += jy * boost;
           }
         }
 
@@ -774,26 +829,48 @@
 
         function updatePlayer(dt) {
           const ch = SETTINGS.character;
+          updateAimFromCursor();
+
           let ix = 0;
           if (keys.left) ix -= 1;
           if (keys.right) ix += 1;
-          if (ix !== 0) player.facing = ix;
+          // facing задаёт курсор; A/D только двигают
 
-          const accel = player.onGround ? 1 : ch.airControl;
           const targetVx = ix * ch.speed;
-          player.vx += (targetVx - player.vx) * Math.min(1, 12 * accel * dt);
+          // на земле при заряде почти стоим — целимся
+          const moveScale = keys.jump && player.onGround ? 0.25 : 1;
 
-          // заряд прыжка: SPACE на земле — рой уплотняется у ног (без UI-кружка)
+          // В воздухе НЕ тянем vx к 0 — иначе парабола «ломается» и герой падает раньше дуги.
+          // На земле — обычный разгон/торможение; в воздухе — лишь лёгкая подруливание A/D.
+          if (player.onGround) {
+            player.vx +=
+              (targetVx * moveScale - player.vx) * Math.min(1, 14 * dt);
+          } else if (ix !== 0) {
+            player.vx += ix * ch.speed * ch.airControl * 2.2 * dt;
+          }
+
+          // фаза бега
+          if (player.onGround && Math.abs(player.vx) > 25 && Math.abs(ix) > 0) {
+            player.runPhase += dt * (10 + Math.abs(player.vx) * 0.045);
+          } else if (player.onGround) {
+            const snap = Math.round(player.runPhase / Math.PI) * Math.PI;
+            player.runPhase += (snap - player.runPhase) * Math.min(1, 12 * dt);
+          }
+
+          // заряд прыжка: SPACE на земле — рой уплотняется у ног
           if (keys.jump && player.onGround) {
             jumpCharge = Math.min(1, jumpCharge + dt / ch.chargeTime);
           }
 
-          // отпускание SPACE — прыжок (высота от заряда, макс за 0.5с)
+          // отпускание SPACE — баллистический прыжок по прицелу (как на дуге)
           if (jumpWasDown && !keys.jump && player.onGround && jumpCharge > 0.02) {
             const charge = jumpCharge;
             const power = ch.jumpMin + (ch.jumpMax - ch.jumpMin) * charge;
-            splitSwarmOnJump(charge);
-            player.vy = -power;
+            const jx = Math.cos(player.aimAngle);
+            const jy = Math.sin(player.aimAngle);
+            splitSwarmOnJump(charge, jx, jy);
+            player.vx = jx * power;
+            player.vy = jy * power;
             player.onGround = false;
             wasAirborne = true;
             jumpCharge = 0;
@@ -801,9 +878,9 @@
           if (!keys.jump && player.onGround) jumpCharge = 0;
           jumpWasDown = keys.jump;
 
+          // баллистика: постоянный g, vx не гасим
           player.vy += ch.gravity * dt;
 
-          // горизонталь
           player.x += player.vx * dt;
           player.x = Math.max(8, Math.min(WORLD_W - player.w - 8, player.x));
 
@@ -812,6 +889,7 @@
           const airborneBefore = !player.onGround;
           player.y += player.vy * dt;
           player.onGround = false;
+          player.onTruck = false;
 
           const surfaces = solidSurfaces();
           for (const s of surfaces) {
@@ -835,12 +913,17 @@
                   truck.roofCrush = Math.min(1, truck.roofCrush + add);
                   spawnRoofDebris(impact);
                   player.landFlash = 0.4;
+                  // сам герой тоже чуть толкает машину вниз/вбок
+                  truck.vy += impact * 0.04;
                 }
               }
 
               player.y = s.y - player.h;
               player.vy = 0;
               player.onGround = true;
+              if (s.kind === "truck_roof" || s.kind === "truck_bed") {
+                player.onTruck = true;
+              }
             }
           }
 
@@ -1009,6 +1092,111 @@
             p.x += p.vx * dt;
             p.y += p.vy * dt;
             p.twinklePhase += SETTINGS.twinkleSpeed * dt;
+            if (p.truckHitCd > 0) p.truckHitCd -= dt;
+          }
+        }
+
+        // удар мюонов по пикапу: импульс зависит от скорости/направления частицы
+        function resolveMuonTruckHits() {
+          const phys = SETTINGS.truckPhys;
+          const box = truckAABB();
+          const cx = box.x + box.w * 0.5;
+          const cy = box.y + box.h * 0.45;
+
+          for (let i = 0; i < particles.length; i++) {
+            const p = particles[i];
+            if (p.truckHitCd > 0) continue;
+
+            const speed = Math.hypot(p.vx, p.vy);
+            if (speed < phys.hitMinSpeed) continue;
+
+            // грубый AABB частицы
+            const pr = p.size + 2;
+            if (
+              p.x + pr < box.x ||
+              p.x - pr > box.x + box.w ||
+              p.y + pr < box.y ||
+              p.y - pr > box.y + box.h
+            ) {
+              continue;
+            }
+
+            // только если частица летит «в» машину (сближается с центром)
+            const toX = cx - p.x;
+            const toY = cy - p.y;
+            const closing = p.vx * toX + p.vy * toY;
+            if (closing <= 0) continue;
+
+            const invMass = 1 / phys.mass;
+            const scale =
+              phys.particleMass * phys.momentumTransfer * invMass;
+            truck.vx += p.vx * scale;
+            truck.vy += p.vy * scale * 0.55; // вертикаль слабее — машина тяжёлая
+
+            // отскок / гашение мюона
+            p.vx *= -phys.restitution;
+            p.vy *= -phys.restitution;
+            p.truckHitCd = phys.hitCooldown;
+
+            // вытолкнуть наружу по ближайшей стороне
+            const dl = p.x - box.x;
+            const dr = box.x + box.w - p.x;
+            const dt_ = p.y - box.y;
+            const db = box.y + box.h - p.y;
+            const m = Math.min(dl, dr, dt_, db);
+            if (m === dl) p.x = box.x - pr;
+            else if (m === dr) p.x = box.x + box.w + pr;
+            else if (m === dt_) p.y = box.y - pr;
+            else p.y = box.y + box.h + pr;
+          }
+
+          const sp = Math.hypot(truck.vx, truck.vy);
+          if (sp > phys.maxSpeed) {
+            const s = phys.maxSpeed / sp;
+            truck.vx *= s;
+            truck.vy *= s;
+          }
+        }
+
+        function updateTruck(dt) {
+          const phys = SETTINGS.truckPhys;
+          const prevX = truck.x;
+
+          truck.vy += phys.gravity * dt;
+          truck.x += truck.vx * dt;
+          truck.y += truck.vy * dt;
+
+          const gy = GROUND_Y();
+          if (truck.y + truck.h >= gy) {
+            truck.y = gy - truck.h;
+            if (truck.vy > 0) truck.vy *= -0.15;
+            if (Math.abs(truck.vy) < 40) truck.vy = 0;
+            truck.onGround = true;
+            truck.vx *= Math.exp(-phys.friction * dt);
+            if (Math.abs(truck.vx) < 8) truck.vx = 0;
+          } else {
+            truck.onGround = false;
+            truck.vx *= Math.exp(-phys.airDrag * dt);
+          }
+
+          truck.x = Math.max(40, Math.min(WORLD_W - truck.w - 40, truck.x));
+
+          // колёса крутятся от скорости
+          truck.wheelAngle += (truck.vx / Math.max(1, truck.wheelR)) * dt;
+
+          // игрок на кузове едет вместе с машиной
+          if (player.onTruck) {
+            player.x += truck.x - prevX;
+            // слегка подстраиваем вертикаль под движущуюся платформу
+            if (player.onGround) {
+              const bed = truckY();
+              const roof = truckRoofY();
+              // если ноги рядом с крышей кабины — держим на ней, иначе на кузове
+              const footX = player.x + player.w * 0.5;
+              const onCab =
+                footX > truck.x + 14 && footX < truck.x + 14 + truck.cabW;
+              player.y = (onCab ? roof : bed) - player.h;
+            }
           }
         }
 
@@ -1267,16 +1455,24 @@
           ctx.fillStyle = "#0a1e23";
           ctx.fillRect(x + 6, y + truck.h - 12, truck.w - 10, 8);
 
-          // колёса
+          // колёса (крутятся от vx)
           for (const wx of [x + 28, x + truck.w - 34]) {
+            const wy = y + truck.h - 2;
             ctx.fillStyle = truck.colorWheel;
             ctx.beginPath();
-            ctx.arc(wx, y + truck.h - 2, truck.wheelR, 0, Math.PI * 2);
+            ctx.arc(wx, wy, truck.wheelR, 0, Math.PI * 2);
             ctx.fill();
             ctx.strokeStyle = truck.colorAccent;
-            ctx.globalAlpha = 0.5;
+            ctx.globalAlpha = 0.55;
             ctx.beginPath();
-            ctx.arc(wx, y + truck.h - 2, truck.wheelR - 3, 0, Math.PI * 2);
+            ctx.arc(wx, wy, truck.wheelR - 3, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(wx, wy);
+            ctx.lineTo(
+              wx + Math.cos(truck.wheelAngle) * (truck.wheelR - 4),
+              wy + Math.sin(truck.wheelAngle) * (truck.wheelR - 4),
+            );
             ctx.stroke();
             ctx.globalAlpha = 1;
           }
@@ -1307,46 +1503,136 @@
           }
         }
 
+        function drawJumpAim() {
+          if (!(keys.jump && player.onGround && jumpCharge > 0.02)) return;
+
+          const ang = player.aimAngle;
+          const power =
+            SETTINGS.character.jumpMin +
+            (SETTINGS.character.jumpMax - SETTINGS.character.jumpMin) *
+              jumpCharge;
+          // та же баллистика, что у персонажа (центр тела)
+          const g = SETTINGS.character.gravity;
+          const simDt = 1 / 60;
+          const steps = 90;
+          let px = player.x + player.w / 2;
+          let py = player.y + player.h * 0.5;
+          let vx = Math.cos(ang) * power;
+          let vy = Math.sin(ang) * power;
+          const gy = GROUND_Y();
+
+          const sx0 = px - camera.x;
+          const sy0 = py - camera.y;
+
+          ctx.save();
+          ctx.strokeStyle = "rgba(46, 230, 214, 0.55)";
+          ctx.fillStyle = "rgba(46, 230, 214, 0.75)";
+          ctx.shadowColor = "#2ee6d6";
+          ctx.shadowBlur = 8;
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([4, 5]);
+          ctx.beginPath();
+          ctx.moveTo(sx0, sy0);
+          for (let i = 0; i < steps; i++) {
+            vy += g * simDt;
+            px += vx * simDt;
+            py += vy * simDt;
+            ctx.lineTo(px - camera.x, py - camera.y);
+            // обрыв у земли / далеко за экраном
+            if (py >= gy - 4) break;
+            if (py - camera.y < -80 || px - camera.x < -80 || px - camera.x > W + 80)
+              break;
+          }
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          const len = 28 + jumpCharge * 36;
+          const ex = sx0 + Math.cos(ang) * len;
+          const ey = sy0 + Math.sin(ang) * len;
+          ctx.beginPath();
+          ctx.moveTo(sx0, sy0);
+          ctx.lineTo(ex, ey);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(ex, ey, 3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        function drawLimb(ox, oy, len, angle, width, color) {
+          ctx.save();
+          ctx.translate(ox, oy);
+          ctx.rotate(angle);
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.roundRect(-width / 2, 0, width, len, width / 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
         function drawPlayer() {
           const x = player.x - camera.x;
           const y = player.y - camera.y;
-          const f = player.facing;
-          const ch = SETTINGS.character;
+          const running =
+            player.onGround && Math.abs(player.vx) > 25 && !keys.jump;
+          const air = !player.onGround;
+          // тело смотрит в сторону бега; в покое — куда курсор по X
+          const bodyFacing =
+            running || (air && Math.abs(player.vx) > 40)
+              ? player.vx >= 0
+                ? 1
+                : -1
+              : player.facing;
+          const phase = player.runPhase;
+          const swing = running ? Math.sin(phase) : air ? 0.35 : 0;
+          const bob = running ? Math.abs(Math.sin(phase)) * 2.4 : 0;
+          const lean = running ? swing * 0.08 : 0;
 
           ctx.save();
-          ctx.translate(x + player.w / 2, y + player.h / 2);
-          ctx.scale(f, 1);
+          ctx.translate(x + player.w / 2, y + player.h / 2 + 2);
+          ctx.scale(bodyFacing, 1);
+          ctx.translate(0, -bob);
+          ctx.rotate(lean);
 
-          // свечение
           ctx.shadowBlur = 14;
           ctx.shadowColor = "#2ee6d6";
 
-          // ноги
-          const run = player.onGround && Math.abs(player.vx) > 20;
-          const step = run ? Math.sin(performance.now() * 0.018) * 4 : 0;
-          ctx.fillStyle = "#1a8f85";
-          ctx.fillRect(-7, 8 + step * 0.3, 5, 12);
-          ctx.fillRect(2, 8 - step * 0.3, 5, 12);
+          // ноги (бегут в противофазе)
+          const legAngL = running || air ? swing * 0.9 : 0;
+          const legAngR = running || air ? -swing * 0.9 : 0;
+          drawLimb(-4, 6, 13, legAngL, 5, "#1a8f85");
+          drawLimb(4, 6, 13, legAngR, 5, "#1a8f85");
 
-          // тело
+          // руки (против ног)
+          const armAngL = running || air ? -swing * 0.75 : 0.15;
+          const armAngR = running || air ? swing * 0.75 : -0.15;
+          drawLimb(-7, -6, 11, armAngL, 4, "#1a8f85");
+          drawLimb(7, -6, 11, armAngR, 4, "#1a8f85");
+
+          // туловище — не крутится за курсором
           ctx.fillStyle = "#2ee6d6";
-          ctx.fillRect(-8, -10, 16, 20);
-
-          // голова
           ctx.beginPath();
-          ctx.arc(0, -16, 7, 0, Math.PI * 2);
+          ctx.roundRect(-8, -11, 16, 20, 4);
           ctx.fill();
 
-          // глаз
+          // голова отдельно — только она смотрит на курсор
+          ctx.save();
+          ctx.translate(0, -14);
+          ctx.scale(bodyFacing, 1); // снимаем зеркало → мировые углы
+          ctx.rotate(player.aimAngle + Math.PI / 2);
+          ctx.shadowBlur = 12;
+          ctx.shadowColor = "#2ee6d6";
+          ctx.fillStyle = "#2ee6d6";
+          ctx.beginPath();
+          ctx.arc(0, -6, 7, 0, Math.PI * 2);
+          ctx.fill();
+          // глаз / взгляд
           ctx.shadowColor = "#ff3ec9";
           ctx.fillStyle = "#ff3ec9";
           ctx.beginPath();
-          ctx.arc(3, -17, 1.8, 0, Math.PI * 2);
+          ctx.arc(0, -10, 1.8, 0, Math.PI * 2);
           ctx.fill();
-
-          // рука
-          ctx.fillStyle = "#1a8f85";
-          ctx.fillRect(6, -4, 4, 12);
+          ctx.restore();
 
           if (player.landFlash > 0) {
             ctx.shadowBlur = 20;
@@ -1470,6 +1756,7 @@
           drawTruck();
           drawDebris();
           drawSwarm();
+          drawJumpAim();
           drawPlayer();
           drawAimArrow();
         }
@@ -1488,8 +1775,10 @@
 
           syncBuildingTops();
           updatePlayer(dt);
-          updateDebris(dt);
           updateSwarm(dt);
+          resolveMuonTruckHits();
+          updateTruck(dt);
+          updateDebris(dt);
           updateCamera(dt);
           render();
 
