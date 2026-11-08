@@ -157,6 +157,7 @@
       }
 
       #countPanel {
+        display: none;
         top: 18px;
         right: 18px;
         text-align: right;
@@ -1274,10 +1275,10 @@
           const px = player.x + player.w * 0.5;
           const py = player.y + player.h * 0.5;
           const zone = {
-            left: W * 0.34,
-            right: W * 0.66,
-            top: H * 0.3,
-            bottom: H - SETTINGS.groundHeight - player.h * 0.35,
+            left: W * 0.44,
+            right: W * 0.56,
+            top: H * 0.42,
+            bottom: H * 0.58,
           };
 
           const sx = px - camera.x;
