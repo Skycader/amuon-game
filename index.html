@@ -328,7 +328,7 @@
             airFriction: 1.8,
             canopyRadius: 96,
             canopyLift: 52,
-            formTime: 1, // ровно 1с до полного купола
+            formTime: 0.5, // ровно 0.5с до полного купола
             closeSpeed: 4, // сворачивание при отпускании SPACE
             spinSpeed: 0.85, // мягкое вращение купола
           },
@@ -1002,7 +1002,7 @@
           // При парашюте горизонталь ниже отдельно.
           if (player.onGround) {
             player.vx += (targetVx - player.vx) * Math.min(1, 14 * dt);
-          } else if (ix !== 0 && chuteOpen < 0.08) {
+          } else if (ix !== 0 && chuteTimer < SETTINGS.parachute.formTime) {
             player.vx += ix * moveSpeed * ch.airControl * 2.2 * dt;
           }
 
@@ -1073,31 +1073,29 @@
             const u = Math.min(1, chuteTimer / chute.formTime);
             chuteOpen = u * u * (3 - 2 * u);
           } else {
-            chuteTimer = Math.max(0, chuteTimer - dt * chute.closeSpeed);
-            const u = Math.min(1, chuteTimer / chute.formTime);
-            chuteOpen = u * u * (3 - 2 * u);
+            // отпускание SPACE — сразу сбрасываем таймер (без обратного морфа вниз)
+            chuteTimer = 0;
+            chuteOpen = 0;
           }
 
           if (chuteIntent) recallSwarm();
 
-          if (parachuting && chuteOpen > 0.05) {
+          // пока купол собирается — обычное падение; торможение только когда готов
+          const canopyReady = parachuting && chuteTimer >= chute.formTime;
+          if (canopyReady) {
             player.vy += ch.gravity * chute.gravityScale * dt;
             if (player.vy > 0) {
-              player.vy *= Math.exp(-chute.fallDrag * chuteOpen * dt);
-              player.vy = Math.min(
-                player.vy,
-                chute.maxFallSpeed / Math.max(0.4, chuteOpen),
-              );
+              player.vy *= Math.exp(-chute.fallDrag * dt);
+              player.vy = Math.min(player.vy, chute.maxFallSpeed);
             }
             if (ix !== 0) {
-              player.vx += ix * chute.glideAccel * chuteOpen * dt;
+              player.vx += ix * chute.glideAccel * dt;
             } else {
-              player.vx *= Math.exp(-chute.airFriction * chuteOpen * dt);
+              player.vx *= Math.exp(-chute.airFriction * dt);
             }
-            player.vx += Math.cos(player.aimAngle) * 160 * chuteOpen * dt;
-            const gMax = chute.glideMax * (0.55 + 0.45 * chuteOpen);
-            if (Math.abs(player.vx) > gMax) {
-              player.vx = Math.sign(player.vx) * gMax;
+            player.vx += Math.cos(player.aimAngle) * 160 * dt;
+            if (Math.abs(player.vx) > chute.glideMax) {
+              player.vx = Math.sign(player.vx) * chute.glideMax;
             }
           } else {
             player.vy += ch.gravity * dt;
@@ -1262,9 +1260,8 @@
           const densifyHeld = pointer.down || keys.sprint;
           const chute = SETTINGS.parachute;
           const chuteIntent = !player.onGround && keys.jump;
-          // рой едет сразу по SPACE в воздухе (не ждём vy / порог open)
-          const underChute = chuteIntent || chuteTimer > 0;
-          // u линейно 0→1 за formTime; s — smoothstep, купол готов ровно к 1с
+          // купол только пока SPACE зажат — иначе морф назад к якорю на земле
+          const underChute = chuteIntent;
           const gatherU = Math.min(
             1,
             chuteTimer / Math.max(0.001, chute.formTime),
@@ -1276,7 +1273,7 @@
           const headY = player.y + 4;
           const speed = Math.hypot(player.vx, player.vy);
 
-          if (!underChute) {
+          if (!chuteIntent) {
             for (let i = 0; i < particles.length; i++) {
               particles[i].chuteAnchored = false;
             }
