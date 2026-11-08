@@ -234,7 +234,8 @@
       <div class="hint">
         <b>A/D</b> или стрелки — бег<br />
         курсор — куда смотрит / прыгает<br />
-        <b>SPACE</b> — заряд, отпусти — прыжок по прицелу
+        <b>SPACE</b> — заряд, отпусти — прыжок по прицелу<br />
+        <b>S</b> / ↓ — спрыгнуть с крыши
       </div>
     </div>
 
@@ -319,22 +320,26 @@
             friction: 0.86,
           },
 
-          // физика пикапа: 5 стадий (0..4).
-          // 2 сильных залпа мюонов (+2) ИЛИ 4–5 жёстких приземлений (+1) → stage 4.
+          // физика пикапа: тяжёлая инерция, без мгновенных «телепортов»
+          // 5 стадий (0..4): 2 сильных залпа (+2) или 4–5 топотов (+1)
           truckPhys: {
-            mass: 42,
-            particleMass: 1.1,
-            hitMinSpeed: 320,
-            strongHitSpeed: 1100, // скорость мюона для «сильного» удара по стадии
-            momentumTransfer: 0.85,
-            friction: 2.8,
-            airDrag: 0.6,
-            gravity: 1800,
-            maxSpeed: 2200,
-            restitution: 0.2,
-            hitCooldown: 0.035,
-            stageHitCooldown: 0.55, // один залп мюонов = одно повышение стадии
+            mass: 520,
+            particleMass: 0.55,
+            hitMinSpeed: 380,
+            strongHitSpeed: 1100,
+            momentumTransfer: 0.22,
+            // лимиты импульса (Δv), иначе рой из сотен мюонов сносит машину за кадр
+            maxImpulsePerHit: 14,
+            maxImpulsePerFrame: 55,
+            friction: 5.2, // сильное трение о землю — тяжело едет
+            airDrag: 1.4,
+            gravity: 2200,
+            maxSpeed: 260, // ощутимо медленный разгон/снос
+            restitution: 0.12,
+            hitCooldown: 0.05,
+            stageHitCooldown: 0.55,
             maxStage: 4,
+            stompPush: 0.008, // топот чуть двигает, не катапультирует
           },
         };
 
@@ -350,10 +355,12 @@
         });
 
         // ---- ввод ----
-        const keys = { left: false, right: false, jump: false };
+        const keys = { left: false, right: false, jump: false, down: false };
         let jumpWasDown = false;
         let jumpCharge = 0; // 0..1
         let wasAirborne = false;
+        let dropWasDown = false;
+        let dropThrough = 0; // сек игнора one-way платформ после S
 
         const pointer = {
           screenX: 0,
@@ -367,10 +374,12 @@
         function mapKey(code, key) {
           if (code === "KeyA" || code === "ArrowLeft") return "left";
           if (code === "KeyD" || code === "ArrowRight") return "right";
+          if (code === "KeyS" || code === "ArrowDown") return "down";
           if (code === "Space") return "jump";
           const k = (key || "").toLowerCase();
           if (k === "a" || k === "ф") return "left";
           if (k === "d" || k === "в") return "right";
+          if (k === "s" || k === "ы") return "down";
           if (k === " ") return "jump";
           return null;
         }
@@ -379,16 +388,16 @@
           const dir = mapKey(e.code, e.key);
           if (!dir) return;
           keys[dir] = true;
-          if (dir === "jump") e.preventDefault();
+          if (dir === "jump" || dir === "down") e.preventDefault();
         });
         window.addEventListener("keyup", (e) => {
           const dir = mapKey(e.code, e.key);
           if (!dir) return;
           keys[dir] = false;
-          if (dir === "jump") e.preventDefault();
+          if (dir === "jump" || dir === "down") e.preventDefault();
         });
         window.addEventListener("blur", () => {
-          keys.left = keys.right = keys.jump = false;
+          keys.left = keys.right = keys.jump = keys.down = false;
           pointer.down = false;
           pointer.aiming = false;
         });
@@ -1044,8 +1053,8 @@
             const nx = p.atk ? p.atk.dirX : x1 - x0;
             const ny = p.atk ? p.atk.dirY : y1 - y0;
             const nlen = Math.hypot(nx, ny) || 1;
-            truck.vx += (nx / nlen) * Math.min(40, spd * 0.02);
-            truck.vy += (ny / nlen) * Math.min(20, spd * 0.01);
+            // тяжёлый толчок только через общий лимитер импульса
+            pushTruck((nx / nlen) * Math.min(22, spd * 0.008), (ny / nlen) * Math.min(10, spd * 0.004));
             if (
               spd >= SETTINGS.truckPhys.strongHitSpeed * 0.55 &&
               truck.stageHitCd <= 0
@@ -1191,6 +1200,17 @@
           if (!keys.jump && player.onGround) jumpCharge = 0;
           jumpWasDown = keys.jump;
 
+          // S / ↓ — спрыгнуть с one-way крыши (земля не пропускается)
+          if (keys.down && !dropWasDown && player.onGround) {
+            dropThrough = 0.28;
+            player.onGround = false;
+            player.onTruck = false;
+            player.vy = Math.max(player.vy, 220);
+            jumpCharge = 0;
+          }
+          dropWasDown = keys.down;
+          if (dropThrough > 0) dropThrough -= dt;
+
           // баллистика: постоянный g, vx не гасим
           player.vy += ch.gravity * dt;
 
@@ -1206,6 +1226,9 @@
 
           const surfaces = solidSurfaces();
           for (const s of surfaces) {
+            // во время dropThrough игнорируем крыши/грузовик
+            if (dropThrough > 0 && s.kind !== "ground") continue;
+
             const wasAbove = prevY + player.h <= s.y + 2;
             const nowOverlaps =
               player.x + player.w > s.x + 4 &&
@@ -1224,8 +1247,10 @@
                 const footX = player.x + player.w * 0.5;
                 stompTruck(impact, footX);
                 player.landFlash = 0.4;
-                truck.vy += impact * 0.05;
-                truck.vx += player.facing * impact * 0.02;
+                pushTruck(
+                  player.facing * impact * SETTINGS.truckPhys.stompPush,
+                  impact * SETTINGS.truckPhys.stompPush * 0.35,
+                );
               }
 
               player.y = s.y - player.h;
@@ -1426,18 +1451,58 @@
           }
         }
 
-        // удар мюонов: всегда толкает; сильный залп (+stageHitCd) даёт +2 стадии
+        // накопление импульса за кадр — машина тяжёлая, без телепортов
+        let truckFrameImpulseX = 0;
+        let truckFrameImpulseY = 0;
+
+        function pushTruck(dvx, dvy) {
+          const phys = SETTINGS.truckPhys;
+          let ix = dvx;
+          let iy = dvy;
+          const hitMag = Math.hypot(ix, iy);
+          if (hitMag > phys.maxImpulsePerHit) {
+            const s = phys.maxImpulsePerHit / hitMag;
+            ix *= s;
+            iy *= s;
+          }
+          truckFrameImpulseX += ix;
+          truckFrameImpulseY += iy;
+        }
+
+        function flushTruckImpulse() {
+          const phys = SETTINGS.truckPhys;
+          let ix = truckFrameImpulseX;
+          let iy = truckFrameImpulseY;
+          truckFrameImpulseX = 0;
+          truckFrameImpulseY = 0;
+          const mag = Math.hypot(ix, iy);
+          if (mag > phys.maxImpulsePerFrame) {
+            const s = phys.maxImpulsePerFrame / mag;
+            ix *= s;
+            iy *= s;
+          }
+          truck.vx += ix;
+          truck.vy += iy;
+          const sp = Math.hypot(truck.vx, truck.vy);
+          if (sp > phys.maxSpeed) {
+            const s = phys.maxSpeed / sp;
+            truck.vx *= s;
+            truck.vy *= s;
+          }
+        }
+
+        // удар мюонов: тяжёлый снос + сильный залп даёт +2 стадии
         function resolveMuonTruckHits() {
           const phys = SETTINGS.truckPhys;
           const box = truckAABB();
           const cx = box.x + box.w * 0.5;
           const cy = box.y + box.h * 0.45;
-          const mass = phys.mass * (1 - truck.damage * 0.45);
+          // даже разбитый остаётся тяжёлым
+          const mass = phys.mass * (1 - truck.damage * 0.18);
           let strongHit = null;
 
           for (let i = 0; i < particles.length; i++) {
             const p = particles[i];
-            // удар по Безье обрабатывает коллизии сам
             if (p.mode === "attack" || p.mode === "struck") continue;
             if (p.truckHitCd > 0) continue;
 
@@ -1472,8 +1537,7 @@
 
             const scale =
               (phys.particleMass * phys.momentumTransfer) / mass;
-            truck.vx += p.vx * scale;
-            truck.vy += p.vy * scale * 0.55;
+            pushTruck(p.vx * scale, p.vy * scale * 0.35);
 
             p.vx *= -phys.restitution;
             p.vy *= -phys.restitution;
@@ -1501,13 +1565,8 @@
               strongHit.y,
             );
             truck.stageHitCd = phys.stageHitCooldown;
-          }
-
-          const sp = Math.hypot(truck.vx, truck.vy);
-          if (sp > phys.maxSpeed) {
-            const s = phys.maxSpeed / sp;
-            truck.vx *= s;
-            truck.vy *= s;
+            // ощутимый, но не безумный пинок от сильного залпа
+            pushTruck(strongHit.nx * 28, strongHit.ny * 10);
           }
         }
 
@@ -1516,7 +1575,13 @@
           const prevX = truck.x;
           if (truck.stageHitCd > 0) truck.stageHitCd -= dt;
 
+          flushTruckImpulse();
+
           truck.vy += phys.gravity * dt;
+          // лёгкое вязкое сопротивление всегда — инерция «толстая»
+          truck.vx *= Math.exp(-0.35 * dt);
+          truck.vy *= Math.exp(-0.15 * dt);
+
           truck.x += truck.vx * dt;
           truck.y += truck.vy * dt;
 
@@ -1524,18 +1589,24 @@
           if (truck.y + truck.h >= gy) {
             truck.onGround = true;
             syncTruckShape();
-            if (truck.vy > 0) truck.vy *= -0.15;
-            if (Math.abs(truck.vy) < 40) truck.vy = 0;
+            if (truck.vy > 0) truck.vy *= -0.08;
+            if (Math.abs(truck.vy) < 25) truck.vy = 0;
             truck.vx *= Math.exp(-phys.friction * dt);
-            if (Math.abs(truck.vx) < 8) truck.vx = 0;
+            if (Math.abs(truck.vx) < 6) truck.vx = 0;
           } else {
             truck.onGround = false;
             truck.vx *= Math.exp(-phys.airDrag * dt);
           }
 
+          const sp = Math.hypot(truck.vx, truck.vy);
+          if (sp > phys.maxSpeed) {
+            const s = phys.maxSpeed / sp;
+            truck.vx *= s;
+            truck.vy *= s;
+          }
+
           truck.x = Math.max(40, Math.min(WORLD_W - truck.w - 40, truck.x));
 
-          // колёса крутятся от скорости
           truck.wheelAngle += (truck.vx / Math.max(1, truck.wheelR)) * dt;
 
           // игрок на кузове едет вместе с машиной
