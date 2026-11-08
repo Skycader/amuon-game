@@ -260,9 +260,11 @@
 
           // рой — круг вокруг персонажа
           idleRadius: 72,
-          holdRadiusFactor: 1 / 3, // ЛКМ: уплотнение
+          holdRadiusFactor: 0.22, // ЛКМ/спринт: сильное сжатие
+          densifyCoreFactor: 0.12, // cling — почти внутри силуэта
           chargeRadiusMin: 0.22, // сжатие роя у ног в момент прыжка / удержания
           radiusLerpSpeed: 8,
+          densifyRadiusLerp: 22, // быстрее сжимается при ЛКМ/спринте
           positionJitter: 2.5,
           idleRotationSpeed: 0.35,
           holdRotationSpeed: 1.1, // быстрее крутится при ЛКМ / бусте
@@ -277,14 +279,16 @@
           scatterJitter: 10,
           agilityMin: 0.6,
           agilityMax: 1.5,
+          // подхват скорости героя, чтобы рой не отставал на спринте
+          densifyCatchUp: 22,
 
           // прыжок-рогатка: при полном заряде 90% на земле, 10% с героем
           slingStayAtFullCharge: 0.9,
 
           // доли роя в ОДНОМ облаке (не отдельные кольца):
           // cling/escort — те же точки диска, но сильнее «липнут» к форме
-          clingFrac: 0.1, // ~10% почти не отстают
-          escortFrac: 0.25, // ещё ~25% держат облако у тела при беге
+          clingFrac: 0.14, // ядро у/внутри тела
+          escortFrac: 0.28, // плотная оболочка вокруг
 
           // удар ПКМ — импульс скорости, пружина тянет обратно
           forceHit: 0.5,
@@ -1191,7 +1195,10 @@
           }
           if (densify) targetScale *= SETTINGS.holdRadiusFactor;
 
-          const radiusFactor = 1 - Math.exp(-SETTINGS.radiusLerpSpeed * dt);
+          const radiusLerp = densify
+            ? SETTINGS.densifyRadiusLerp
+            : SETTINGS.radiusLerpSpeed;
+          const radiusFactor = 1 - Math.exp(-radiusLerp * dt);
           currentRadiusScale +=
             (targetScale - currentRadiusScale) * radiusFactor;
 
@@ -1201,8 +1208,9 @@
               : SETTINGS.idleRotationSpeed;
           diskAngleOffset += rotSpeed * dt;
 
-          // одно облако: при беге orbit отстаёт, cling/escort держат ту же форму диска
-          const cohesionTarget = charging ? 1 : speed > 520 ? 0.28 : 1;
+          // при ЛКМ/спринте облако не «тянется» хвостом; иначе orbit отстаёт на беге
+          const cohesionTarget =
+            densify || charging ? 1 : speed > 420 ? 0.28 : 1;
           const cohesionRate =
             cohesionTarget < cohesion
               ? SETTINGS.cohesionFallSpeed
@@ -1211,6 +1219,10 @@
             (cohesionTarget - cohesion) * (1 - Math.exp(-cohesionRate * dt));
 
           const r = SETTINGS.idleRadius * currentRadiusScale;
+          const coreR =
+            SETTINGS.idleRadius *
+            SETTINGS.densifyCoreFactor *
+            Math.min(1, currentRadiusScale / Math.max(0.05, SETTINGS.holdRadiusFactor));
 
           let leadX, leadY;
           if (charging) {
@@ -1223,6 +1235,10 @@
             leadX = bodyX;
             leadY = bodyY;
           }
+
+          const catchK = densify
+            ? Math.min(1, SETTINGS.densifyCatchUp * dt)
+            : 0;
 
           for (let i = 0; i < particles.length; i++) {
             const p = particles[i];
@@ -1241,8 +1257,17 @@
               const formY =
                 leadY + Math.sin(a) * r * p.radiusFrac + p.jitterY;
 
-              if (p.role === "cling") {
-                // та же точка облака, почти без лага
+              if (densify && p.role === "cling") {
+                // ядро — внутри/на силуэте, без лага
+                const jr = coreR * (0.15 + p.radiusFrac * 0.85);
+                tx = bodyX + Math.cos(a) * jr * 0.55 + p.jitterX * 0.15;
+                ty = bodyY + Math.sin(a) * jr * 0.7 + p.jitterY * 0.15;
+                stiff = SETTINGS.stiffness * 9.5;
+              } else if (densify && p.role === "escort") {
+                tx = formX;
+                ty = formY;
+                stiff = SETTINGS.stiffness * 5.5;
+              } else if (p.role === "cling") {
                 tx = formX;
                 ty = formY;
                 stiff = SETTINGS.stiffness * 3.2;
@@ -1255,11 +1280,17 @@
                 const chaseY = leadY + p.scatterY;
                 tx = chaseX + (formX - chaseX) * cohesion;
                 ty = chaseY + (formY - chaseY) * cohesion;
-                stiff = SETTINGS.stiffness * (charging ? 2.4 : 0.75);
+                stiff = SETTINGS.stiffness * (charging || densify ? 3.2 : 0.75);
               }
 
               if (charging) stiff *= 1.15;
-              if (densify) stiff *= 1.35;
+              if (densify) stiff *= 1.55;
+            }
+
+            // рой едет со скоростью героя — иначе на спринте отстаёт
+            if (catchK > 0 && p.mode !== "ground") {
+              p.vx += (player.vx - p.vx) * catchK;
+              p.vy += (player.vy - p.vy) * catchK;
             }
 
             const fx =
@@ -1279,6 +1310,12 @@
             p.prevY = p.y;
             p.x += p.vx * dt;
             p.y += p.vy * dt;
+
+            // cling при сжатии — жёсткий snap к телу (остаток лага убиваем)
+            if (densify && p.mode !== "ground" && p.role === "cling") {
+              p.x += (tx - p.x) * Math.min(1, 28 * dt);
+              p.y += (ty - p.y) * Math.min(1, 28 * dt);
+            }
           }
         }
 
