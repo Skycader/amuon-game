@@ -332,6 +332,19 @@
             friction: 0.86,
           },
 
+          // сильный прыжок / приземление рвёт асфальт и крыши
+          surfaceBreak: {
+            jumpChargeMin: 0.42,
+            landSpeedMin: 540,
+            life: 30,
+            fadeTail: 8, // последние N сек — плавное исчезновение
+            takeoffMin: 4,
+            takeoffMax: 10,
+            landMin: 5,
+            landMax: 12,
+            maxChunks: 120,
+          },
+
           // физика пикапа: тяжёлая инерция, без мгновенных «телепортов»
           // 5 стадий (0..4): 2 сильных залпа (+2) или 4–5 топотов (+1)
           truckPhys: {
@@ -622,7 +635,7 @@
           return wx < truck.x + truck.cabW + 12 ? "cab" : "bed";
         }
 
-        // обломки — НЕ исчезают
+        // scrap/wheel — остаются; chunk (асфальт/крыша) — живут ~30с и гаснут
         const debris = [];
         const DEBRIS_COLORS = [
           "#3a7a84",
@@ -634,6 +647,104 @@
           "#cdeef0",
           "#0a1e23",
         ];
+        const ASPHALT_COLORS = [
+          "#1a2226",
+          "#242c30",
+          "#30383c",
+          "#151b1e",
+          "#2a3236",
+          "#3a4448",
+          "#1c4a56",
+        ];
+        const ROOF_COLORS = [
+          "#0d2228",
+          "#1a3a44",
+          "#1c4a56",
+          "#102830",
+          "#245a63",
+          "#0b1c22",
+          "#2ee6d6",
+        ];
+
+        function trimDebris() {
+          const max = SETTINGS.surfaceBreak.maxChunks;
+          if (debris.length <= max) return;
+          // выкидываем самые старые chunk'и первыми
+          let need = debris.length - max;
+          for (let i = 0; i < debris.length && need > 0; ) {
+            if (debris[i].kind === "chunk") {
+              debris.splice(i, 1);
+              need--;
+            } else i++;
+          }
+          while (debris.length > max) debris.shift();
+        }
+
+        function spawnSurfaceChunks(surfaceKind, hx, hy, strength, nx, ny, mode) {
+          const cfg = SETTINGS.surfaceBreak;
+          const t = Math.max(0, Math.min(1, strength));
+          const count =
+            mode === "takeoff"
+              ? cfg.takeoffMin + Math.round((cfg.takeoffMax - cfg.takeoffMin) * t)
+              : cfg.landMin + Math.round((cfg.landMax - cfg.landMin) * t);
+          const isRoof =
+            surfaceKind === "roof" ||
+            surfaceKind === "terrace" ||
+            surfaceKind === "truck_roof" ||
+            surfaceKind === "truck_bed";
+          const palette = isRoof ? ROOF_COLORS : ASPHALT_COLORS;
+          const dirX = nx || 0;
+          const dirY = ny || -1;
+          const burst = mode === "takeoff" ? 1.15 : 1;
+
+          for (let i = 0; i < count; i++) {
+            const spread = (Math.random() - 0.5) * 1.8;
+            const cosA = Math.cos(spread);
+            const sinA = Math.sin(spread);
+            const rx = dirX * cosA - dirY * sinA;
+            const ry = dirX * sinA + dirY * cosA;
+            const size = 0.9 + Math.random() * (1.4 + t * 1.2);
+            const mag =
+              (40 + t * 90 + Math.random() * 55) *
+              burst *
+              (mode === "land" ? 0.85 : 1);
+            debris.push({
+              x: hx + (Math.random() - 0.5) * (12 + t * 16),
+              y: hy - 1 - Math.random() * 3,
+              vx: rx * mag + (Math.random() - 0.5) * 45,
+              vy: ry * mag * 0.45 - 35 - Math.random() * (50 + t * 70),
+              size,
+              rot: Math.random() * Math.PI * 2,
+              spin: (Math.random() - 0.5) * (8 + t * 12),
+              color: palette[(Math.random() * palette.length) | 0],
+              edge: isRoof ? "#2ee6d6" : "#5a6568",
+              grounded: false,
+              kind: "chunk",
+              surface: isRoof ? "roof" : "asphalt",
+              life: cfg.life * (0.85 + Math.random() * 0.3),
+              maxLife: cfg.life,
+            });
+          }
+          trimDebris();
+        }
+
+        function surfaceAtFeet() {
+          const footX = player.x + player.w * 0.5;
+          const footY = player.y + player.h;
+          const surfaces = solidSurfaces();
+          let best = null;
+          let bestDist = 10;
+          for (let i = 0; i < surfaces.length; i++) {
+            const s = surfaces[i];
+            if (footX < s.x + 2 || footX > s.x + s.w - 2) continue;
+            const d = Math.abs(footY - s.y);
+            if (d < bestDist) {
+              bestDist = d;
+              best = s;
+            }
+          }
+          return best || { kind: "ground", x: footX - 40, y: GROUND_Y(), w: 80 };
+        }
 
         function spawnTruckDebris(count, hx, hy, nx, ny, impactSpeed) {
           const n = Math.max(1, Math.min(36, count | 0));
@@ -1095,6 +1206,19 @@
             const power = ch.jumpMin + (ch.jumpMax - ch.jumpMin) * charge;
             const jx = Math.cos(player.aimAngle);
             const jy = Math.sin(player.aimAngle);
+            if (charge >= SETTINGS.surfaceBreak.jumpChargeMin) {
+              const surf = surfaceAtFeet();
+              const feet = feetPos();
+              spawnSurfaceChunks(
+                surf.kind,
+                feet.x,
+                surf.y,
+                charge,
+                -jx * 0.35,
+                -1,
+                "takeoff",
+              );
+            }
             splitSwarmOnJump(charge, jx, jy);
             player.vx = jx * power;
             player.vy = jy * power;
@@ -1143,12 +1267,12 @@
               player.vy >= 0;
 
             if (wasAbove && nowOverlaps) {
+              const impact = player.vy;
               // топот с высоты: +1 стадия (нужно 4–5 прыжков до конца)
               if (
                 (s.kind === "truck_roof" || s.kind === "truck_bed") &&
-                player.vy >= ch.crushFallSpeed
+                impact >= ch.crushFallSpeed
               ) {
-                const impact = player.vy;
                 const footX = player.x + player.w * 0.5;
                 stompTruck(impact, footX);
                 player.landFlash = 0.4;
@@ -1156,6 +1280,25 @@
                   player.facing * impact * SETTINGS.truckPhys.stompPush,
                   impact * SETTINGS.truckPhys.stompPush * 0.35,
                 );
+              }
+
+              if (impact >= SETTINGS.surfaceBreak.landSpeedMin) {
+                const footX = player.x + player.w * 0.5;
+                const t = Math.min(
+                  1,
+                  (impact - SETTINGS.surfaceBreak.landSpeedMin) /
+                    (ch.jumpMax * 0.85),
+                );
+                spawnSurfaceChunks(
+                  s.kind,
+                  footX,
+                  s.y,
+                  0.35 + t * 0.65,
+                  0,
+                  -1,
+                  "land",
+                );
+                player.landFlash = Math.max(player.landFlash, 0.25 + t * 0.25);
               }
 
               player.y = s.y - player.h;
@@ -1186,8 +1329,16 @@
         function updateDebris(dt) {
           const gy = GROUND_Y();
           const d = SETTINGS.debris;
-          for (let i = 0; i < debris.length; i++) {
+          for (let i = debris.length - 1; i >= 0; i--) {
             const p = debris[i];
+            if (p.life != null) {
+              p.life -= dt;
+              if (p.life <= 0) {
+                debris.splice(i, 1);
+                continue;
+              }
+            }
+
             if (!p.grounded) {
               p.vy += d.gravity * dt;
               p.x += p.vx * dt;
@@ -1205,6 +1356,49 @@
                   p.vx = 0;
                   p.spin = 0;
                   p.grounded = true;
+                }
+              }
+
+              // крыши / террасы зданий
+              if (!p.grounded && p.vy > 0) {
+                for (let bi = 0; bi < buildings.length; bi++) {
+                  const b = buildings[bi];
+                  if (p.x < b.x - 4 || p.x > b.x + b.w + 4) continue;
+                  if (
+                    p.y + p.size >= b.y &&
+                    p.y + p.size <= b.y + 18
+                  ) {
+                    p.y = b.y - p.size;
+                    p.vy *= -d.bounce;
+                    p.vx *= d.friction;
+                    p.spin *= 0.65;
+                    if (Math.abs(p.vy) < 35 && Math.abs(p.vx) < 28) {
+                      p.vy = 0;
+                      p.vx = 0;
+                      p.spin = 0;
+                      p.grounded = true;
+                    }
+                    break;
+                  }
+                  for (let ti = 0; ti < b.terraces.length; ti++) {
+                    const fl = b.terraces[ti];
+                    const ty = gy - fl * FLOOR_H;
+                    const ledgeW = Math.round(
+                      Math.min(b.w * 0.42, 4.5 * PX_PER_M),
+                    );
+                    const lx = ti % 2 === 0 ? b.x : b.x + b.w - ledgeW;
+                    if (
+                      p.x > lx &&
+                      p.x < lx + ledgeW &&
+                      p.y + p.size >= ty &&
+                      p.y + p.size <= ty + 16
+                    ) {
+                      p.y = ty - p.size;
+                      p.vy *= -d.bounce;
+                      p.vx *= d.friction;
+                      break;
+                    }
+                  }
                 }
               }
 
@@ -1235,6 +1429,15 @@
                 p.vy *= -d.bounce;
                 p.vx *= d.friction;
               }
+            } else if (p.kind === "chunk" && Math.abs(p.spin) > 0.01) {
+              p.spin *= Math.exp(-3 * dt);
+              p.rot += p.spin * dt;
+            }
+
+            // лёгкое «втаптывание» в поверхность со временем
+            if (p.kind === "chunk" && p.grounded && p.life != null) {
+              const age = 1 - p.life / (p.maxLife || SETTINGS.surfaceBreak.life);
+              p.settle = age;
             }
           }
         }
@@ -1943,12 +2146,23 @@
         }
 
         function drawDebris() {
+          const fadeTail = SETTINGS.surfaceBreak.fadeTail;
           for (const p of debris) {
             const sx = p.x - camera.x;
             const sy = p.y - camera.y;
             if (sx < -40 || sx > W + 40 || sy < -40 || sy > H + 40) continue;
+
+            let alpha = 1;
+            if (p.life != null) {
+              alpha =
+                p.life < fadeTail
+                  ? Math.max(0, p.life / fadeTail)
+                  : 1;
+            }
+
             ctx.save();
-            ctx.translate(sx, sy);
+            ctx.globalAlpha = alpha;
+            ctx.translate(sx, sy + (p.settle ? p.settle * 2.5 : 0));
             ctx.rotate(p.rot);
             if (p.kind === "wheel") {
               ctx.fillStyle = p.color;
@@ -1966,6 +2180,10 @@
               ctx.moveTo(0, 0);
               ctx.lineTo(p.size - 4, 0);
               ctx.stroke();
+            } else if (p.kind === "chunk") {
+              // без shadow/stroke — крошка почти точка
+              ctx.fillStyle = p.color;
+              ctx.fillRect(-p.size * 0.5, -p.size * 0.35, p.size, p.size * 0.7);
             } else {
               ctx.fillStyle = p.color;
               ctx.shadowColor = p.color;
