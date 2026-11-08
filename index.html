@@ -235,6 +235,7 @@
       <div class="eyebrow">// controls</div>
       <div class="hint">
         <b>A/D</b> или стрелки — бег<br />
+        <b>Shift</b> — спринт (рой как при ЛКМ)<br />
         курсор — куда смотрит / прыгает<br />
         <b>SPACE</b> — заряд, отпусти — прыжок по прицелу<br />
         <b>S</b> / ↓ — спрыгнуть с крыши
@@ -300,6 +301,7 @@
 
           character: {
             speed: 280,
+            sprintMult: 1.7,
             width: 22,
             height: 38, // = 1.7 м → масштаб мира
             gravity: 1800,
@@ -358,7 +360,13 @@
         });
 
         // ---- ввод ----
-        const keys = { left: false, right: false, jump: false, down: false };
+        const keys = {
+          left: false,
+          right: false,
+          jump: false,
+          down: false,
+          sprint: false,
+        };
         let jumpWasDown = false;
         let jumpCharge = 0; // 0..1
         let wasAirborne = false;
@@ -379,6 +387,7 @@
           if (code === "KeyD" || code === "ArrowRight") return "right";
           if (code === "KeyS" || code === "ArrowDown") return "down";
           if (code === "Space") return "jump";
+          if (code === "ShiftLeft" || code === "ShiftRight") return "sprint";
           const k = (key || "").toLowerCase();
           if (k === "a" || k === "ф") return "left";
           if (k === "d" || k === "в") return "right";
@@ -400,7 +409,7 @@
           if (dir === "jump" || dir === "down") e.preventDefault();
         });
         window.addEventListener("blur", () => {
-          keys.left = keys.right = keys.jump = keys.down = false;
+          keys.left = keys.right = keys.jump = keys.down = keys.sprint = false;
           pointer.down = false;
           pointer.aiming = false;
         });
@@ -946,14 +955,16 @@
           if (keys.right) ix += 1;
           // facing задаёт курсор; A/D только двигают
 
-          const targetVx = ix * ch.speed;
+          const moveSpeed =
+            ch.speed * (keys.sprint ? ch.sprintMult : 1);
+          const targetVx = ix * moveSpeed;
 
           // В воздухе НЕ тянем vx к 0 — иначе парабола «ломается» и герой падает раньше дуги.
           // Заряд SPACE не мешает бегу — можно целиться на ходу.
           if (player.onGround) {
             player.vx += (targetVx - player.vx) * Math.min(1, 14 * dt);
           } else if (ix !== 0) {
-            player.vx += ix * ch.speed * ch.airControl * 2.2 * dt;
+            player.vx += ix * moveSpeed * ch.airControl * 2.2 * dt;
           }
 
           // фаза бега
@@ -1167,6 +1178,8 @@
 
         function updateSwarm(dt) {
           const charging = keys.jump && player.onGround && jumpCharge > 0.01;
+          // Shift-спринт уплотняет рой так же, как ЛКМ
+          const densify = pointer.down || keys.sprint;
           const feet = feetPos();
           const bodyX = player.x + player.w / 2;
           const bodyY = player.y + player.h * 0.35;
@@ -1176,14 +1189,14 @@
           if (charging) {
             targetScale = 1 - (1 - SETTINGS.chargeRadiusMin) * jumpCharge;
           }
-          if (pointer.down) targetScale *= SETTINGS.holdRadiusFactor;
+          if (densify) targetScale *= SETTINGS.holdRadiusFactor;
 
           const radiusFactor = 1 - Math.exp(-SETTINGS.radiusLerpSpeed * dt);
           currentRadiusScale +=
             (targetScale - currentRadiusScale) * radiusFactor;
 
           const rotSpeed =
-            charging || pointer.down
+            charging || densify
               ? SETTINGS.holdRotationSpeed
               : SETTINGS.idleRotationSpeed;
           diskAngleOffset += rotSpeed * dt;
@@ -1246,7 +1259,7 @@
               }
 
               if (charging) stiff *= 1.15;
-              if (pointer.down) stiff *= 1.35;
+              if (densify) stiff *= 1.35;
             }
 
             const fx =
