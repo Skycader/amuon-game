@@ -328,7 +328,7 @@
             airFriction: 1.8,
             canopyRadius: 96,
             canopyLift: 52,
-            formTime: 1, // сек до полного купола (smoothstep)
+            formTime: 1, // ровно 1с до полного купола
             closeSpeed: 4, // сворачивание при отпускании SPACE
             spinSpeed: 0.85, // мягкое вращение купола
           },
@@ -747,6 +747,9 @@
             this.role = "orbit"; // cling | escort | orbit
             this.homeX = 0;
             this.homeY = 0;
+            this.chuteFromX = 0;
+            this.chuteFromY = 0;
+            this.chuteAnchored = false;
           }
           setRank(rank, total) {
             this.angle = rank * GOLDEN_ANGLE;
@@ -1261,13 +1264,23 @@
           const chuteIntent = !player.onGround && keys.jump;
           // рой едет сразу по SPACE в воздухе (не ждём vy / порог open)
           const underChute = chuteIntent || chuteTimer > 0;
-          // линейный gather — без «плоского» старта smoothstep
-          const gatherT = Math.min(1, chuteTimer / Math.max(0.001, chute.formTime));
+          // u линейно 0→1 за formTime; s — smoothstep, купол готов ровно к 1с
+          const gatherU = Math.min(
+            1,
+            chuteTimer / Math.max(0.001, chute.formTime),
+          );
+          const gatherT = gatherU * gatherU * (3 - 2 * gatherU);
           const feet = feetPos();
           const bodyX = player.x + player.w / 2;
           const bodyY = player.y + player.h * 0.35;
           const headY = player.y + 4;
           const speed = Math.hypot(player.vx, player.vy);
+
+          if (!underChute) {
+            for (let i = 0; i < particles.length; i++) {
+              particles[i].chuteAnchored = false;
+            }
+          }
 
           // плавный blend 0→1: цели едут из облака в тело, без рывка
           const densifyWant = densifyHeld && !underChute ? 1 : 0;
@@ -1284,10 +1297,7 @@
           if (charging) {
             targetScale = 1 - (1 - SETTINGS.chargeRadiusMin) * jumpCharge;
           } else if (underChute) {
-            // от компактного у тела → полный купол по gatherT
-            targetScale =
-              (chute.canopyRadius / SETTINGS.idleRadius) *
-              (0.2 + 0.8 * gatherT);
+            targetScale = chute.canopyRadius / SETTINGS.idleRadius;
           }
           if (densify && !underChute) {
             targetScale *=
@@ -1295,7 +1305,7 @@
           }
 
           const radiusLerp = underChute
-            ? 6
+            ? 20
             : densify
               ? SETTINGS.densifyRadiusLerp
               : SETTINGS.radiusLerpSpeed;
@@ -1304,7 +1314,7 @@
             (targetScale - currentRadiusScale) * radiusFactor;
 
           const rotSpeed = underChute
-            ? chute.spinSpeed * gatherT * gatherT
+            ? chute.spinSpeed * gatherT
             : charging || densify
               ? SETTINGS.holdRotationSpeed
               : SETTINGS.idleRotationSpeed;
@@ -1327,7 +1337,7 @@
             leadY = feet.y;
           } else if (underChute) {
             leadX = bodyX;
-            leadY = headY - chute.canopyLift * gatherT;
+            leadY = headY - chute.canopyLift;
           } else if (pointer.aiming) {
             leadX = pointer.aimAnchorX;
             leadY = pointer.aimAnchorY;
@@ -1360,33 +1370,45 @@
               if (underChute) {
                 const u = Math.cos(a) * p.radiusFrac;
                 const v = Math.sin(a) * p.radiusFrac;
-                // цели растут вместе с gatherT: сначала к телу, потом в купол
-                const spread =
-                  chute.canopyRadius * (0.18 + 0.82 * gatherT);
+                const spread = chute.canopyRadius;
                 const dome =
                   Math.abs(v) * spread * 0.18 +
                   (u * u + v * v) * spread * 0.12;
                 const wave =
                   Math.sin(a * 3 + diskAngleOffset * 2) * 1.6 * gatherT;
+                let canopyX, canopyY;
                 if (p.role === "cling") {
-                  tx = bodyX + u * spread * 0.22 + p.jitterX * 0.12;
-                  ty =
+                  canopyX = bodyX + u * spread * 0.22 + p.jitterX * 0.12;
+                  canopyY =
                     headY -
-                    chute.canopyLift * gatherT * 0.35 +
+                    chute.canopyLift * 0.35 +
                     Math.abs(v) * 8 +
                     wave * 0.2 +
                     p.jitterY * 0.12;
-                  stiff = SETTINGS.stiffness * (3.2 + 2.2 * gatherT);
                 } else {
-                  tx = leadX + u * spread + p.jitterX * 0.2;
-                  ty =
+                  canopyX = leadX + u * spread + p.jitterX * 0.2;
+                  canopyY =
                     leadY +
                     dome +
                     wave -
-                    (1 - p.radiusFrac) * 8 * gatherT +
+                    (1 - p.radiusFrac) * 8 +
                     p.jitterY * 0.15;
-                  stiff = SETTINGS.stiffness * (2.8 + 2.6 * gatherT);
                 }
+                // якорь старта в пространстве тела → морф ровно за formTime
+                if (!p.chuteAnchored) {
+                  p.chuteFromX = p.x - bodyX;
+                  p.chuteFromY = p.y - bodyY;
+                  p.chuteAnchored = true;
+                }
+                tx =
+                  bodyX +
+                  p.chuteFromX * (1 - gatherT) +
+                  (canopyX - bodyX) * gatherT;
+                ty =
+                  bodyY +
+                  p.chuteFromY * (1 - gatherT) +
+                  (canopyY - bodyY) * gatherT;
+                stiff = SETTINGS.stiffness * (4 + 4 * gatherT);
               } else {
                 // обычная форма облака
                 const formX =
@@ -1453,35 +1475,43 @@
               }
             }
 
-            if (catchK > 0 && p.mode !== "ground") {
-              p.vx += (player.vx - p.vx) * catchK;
-              p.vy += (player.vy - p.vy) * catchK;
-            }
+            if (underChute) {
+              // позиции ведёт gatherT — купол собран ровно к formTime
+              p.prevX = p.x;
+              p.prevY = p.y;
+              p.x = tx;
+              p.y = ty;
+              p.vx = player.vx;
+              p.vy = player.vy;
+            } else {
+              if (catchK > 0 && p.mode !== "ground") {
+                p.vx += (player.vx - p.vx) * catchK;
+                p.vy += (player.vy - p.vy) * catchK;
+              }
 
-            const damp = underChute
-              ? SETTINGS.damping * (1.4 + gatherT)
-              : SETTINGS.damping;
-            const fx = (tx - p.x) * stiff * p.agility - p.vx * damp;
-            const fy = (ty - p.y) * stiff * p.agility - p.vy * damp;
+              const fx =
+                (tx - p.x) * stiff * p.agility - p.vx * SETTINGS.damping;
+              const fy =
+                (ty - p.y) * stiff * p.agility - p.vy * SETTINGS.damping;
 
-            p.vx += fx * dt;
-            p.vy += fy * dt;
-            const sp = Math.hypot(p.vx, p.vy);
-            const spdCap = underChute ? 2800 : SETTINGS.maxSpeed;
-            if (sp > spdCap) {
-              const s = spdCap / sp;
-              p.vx *= s;
-              p.vy *= s;
-            }
-            p.prevX = p.x;
-            p.prevY = p.y;
-            p.x += p.vx * dt;
-            p.y += p.vy * dt;
+              p.vx += fx * dt;
+              p.vy += fy * dt;
+              const sp = Math.hypot(p.vx, p.vy);
+              if (sp > SETTINGS.maxSpeed) {
+                const s = SETTINGS.maxSpeed / sp;
+                p.vx *= s;
+                p.vy *= s;
+              }
+              p.prevX = p.x;
+              p.prevY = p.y;
+              p.x += p.vx * dt;
+              p.y += p.vy * dt;
 
-            if (dBlend > 0.35 && !underChute && p.mode !== "ground") {
-              const sk = Math.min(1, 8 * dBlend * dt);
-              p.x += (tx - p.x) * sk;
-              p.y += (ty - p.y) * sk;
+              if (dBlend > 0.35 && p.mode !== "ground") {
+                const sk = Math.min(1, 8 * dBlend * dt);
+                p.x += (tx - p.x) * sk;
+                p.y += (ty - p.y) * sk;
+              }
             }
           }
         }
