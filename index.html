@@ -239,6 +239,7 @@
         курсор — куда смотрит / прыгает<br />
         <b>ЛКМ</b> — заряд, отпусти — прыжок по прицелу<br />
         <b>ЛКМ</b> в падении — парашют / парение<br />
+        <b>SPACE</b> при куполе — взмах (медуза)<br />
         <b>S</b> / ↓ — спрыгнуть с крыши
       </div>
     </div>
@@ -333,6 +334,11 @@
             spinSpeed: 0.7, // мягкое вращение купола
             // перелёт над головой перед посадкой в купол
             overshoot: 72,
+            // SPACE при готовом куполе — взмах медузы
+            pulseTime: 0.52,
+            pulseLift: 780, // мягкий подъём (vy вверх)
+            pulseOpen: 18, // выгиб колокола
+            pulseStroke: 30, // опускание краёв на гребке
           },
 
           // 1px = character.height_m / character.height_px
@@ -389,6 +395,7 @@
           jump: false,
           down: false,
           sprint: false,
+          pulse: false, // SPACE — взмах купола
         };
         let jumpWasDown = false;
         let jumpCharge = 0; // 0..1
@@ -399,6 +406,8 @@
         let chuteTimer = 0; // сек удержания ЛКМ в падении
         let parachuting = false;
         let densifyBlend = 0; // 0..1 плавное втягивание в тело на спринте
+        let jellyT = 0; // 0 = нет, (0..1] = прогресс взмаха
+        let pulseWasDown = false;
 
         const pointer = {
           screenX: 0,
@@ -413,11 +422,13 @@
           if (code === "KeyA" || code === "ArrowLeft") return "left";
           if (code === "KeyD" || code === "ArrowRight") return "right";
           if (code === "KeyS" || code === "ArrowDown") return "down";
+          if (code === "Space") return "pulse";
           if (code === "ShiftLeft" || code === "ShiftRight") return "sprint";
           const k = (key || "").toLowerCase();
           if (k === "a" || k === "ф") return "left";
           if (k === "d" || k === "в") return "right";
           if (k === "s" || k === "ы") return "down";
+          if (k === " ") return "pulse";
           return null;
         }
 
@@ -425,16 +436,22 @@
           const dir = mapKey(e.code, e.key);
           if (!dir) return;
           keys[dir] = true;
-          if (dir === "down") e.preventDefault();
+          if (dir === "down" || dir === "pulse") e.preventDefault();
         });
         window.addEventListener("keyup", (e) => {
           const dir = mapKey(e.code, e.key);
           if (!dir) return;
           keys[dir] = false;
-          if (dir === "down") e.preventDefault();
+          if (dir === "down" || dir === "pulse") e.preventDefault();
         });
         window.addEventListener("blur", () => {
-          keys.left = keys.right = keys.jump = keys.down = keys.sprint = false;
+          keys.left =
+            keys.right =
+            keys.jump =
+            keys.down =
+            keys.sprint =
+            keys.pulse =
+              false;
           pointer.down = false;
           pointer.aiming = false;
         });
@@ -1063,8 +1080,11 @@
           // парашют: ЛКМ в воздухе — рой сразу едет в купол; физика — уже в падении
           const chute = SETTINGS.parachute;
           const chuteIntent = !player.onGround && jumpHeld;
+          // после сбора купола парение держим и на лёгком подъёме (взмах)
           parachuting =
-            chuteIntent && player.vy > chute.deployVy;
+            chuteIntent &&
+            (player.vy > chute.deployVy ||
+              chuteTimer >= chute.formTime);
           if (player.onGround) {
             chuteTimer = 0;
             chuteOpen = 0;
@@ -1092,6 +1112,14 @@
               chutePhys = w * w * (3 - 2 * w);
             }
           }
+          // SPACE при готовом куполе — старт взмаха медузы
+          const canopyReady = chuteIntent && formU >= 1;
+          if (canopyReady && keys.pulse && !pulseWasDown && jellyT <= 0) {
+            jellyT = 0.0001;
+          }
+          pulseWasDown = keys.pulse;
+          if (!chuteIntent || player.onGround) jellyT = 0;
+
           if (chutePhys > 0.001) {
             const gMix =
               ch.gravity * (1 - (1 - chute.gravityScale) * chutePhys);
@@ -1116,8 +1144,23 @@
             if (Math.abs(player.vx) > gMax) {
               player.vx = Math.sign(player.vx) * gMax;
             }
+            // гребок медузы: лёгкий подъём на фазе сжатия колокола
+            if (jellyT > 0) {
+              const jt = Math.min(1, jellyT);
+              const strokePh =
+                jt > 0.32
+                  ? Math.sin(Math.min(1, (jt - 0.32) / 0.68) * Math.PI)
+                  : 0;
+              player.vy -= chute.pulseLift * strokePh * dt;
+              jellyT += dt / Math.max(0.05, chute.pulseTime);
+              if (jellyT >= 1) jellyT = 0;
+            }
           } else {
             player.vy += ch.gravity * dt;
+            if (jellyT > 0) {
+              jellyT += dt / Math.max(0.05, chute.pulseTime);
+              if (jellyT >= 1) jellyT = 0;
+            }
           }
 
           player.x += player.vx * dt;
@@ -1415,6 +1458,28 @@
                     wave -
                     (1 - p.radiusFrac) * 8 +
                     p.jitterY * 0.15;
+                }
+                // взмах медузы: раскрытие → края вниз, центр вверх
+                if (jellyT > 0 && gatherT > 0.85) {
+                  const jt = Math.min(1, jellyT);
+                  const openPh = Math.sin(
+                    Math.min(1, jt / 0.38) * Math.PI,
+                  );
+                  const strokePh =
+                    jt > 0.32
+                      ? Math.sin(Math.min(1, (jt - 0.32) / 0.68) * Math.PI)
+                      : 0;
+                  let lx = canopyX - leadX;
+                  let ly = canopyY - leadY;
+                  const rad = Math.hypot(lx, ly);
+                  const rim = Math.min(1, rad / Math.max(1, spread));
+                  const rMul =
+                    1 + openPh * 0.2 * rim - strokePh * 0.15 * rim;
+                  ly +=
+                    -openPh * (1 - rim) * chute.pulseOpen +
+                    strokePh * rim * chute.pulseStroke;
+                  canopyX = leadX + lx * rMul;
+                  canopyY = leadY + ly;
                 }
                 // якорь старта → дуга над головой → купол (инерция снизу вверх)
                 const toX = canopyX - bodyX;
