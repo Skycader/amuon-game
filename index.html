@@ -1316,12 +1316,19 @@
         }
 
         function updateSwarm(dt) {
-          const charging = pointer.down && player.onGround && jumpCharge > 0.01;
-          const densifyHeld = keys.sprint;
           const chute = SETTINGS.parachute;
           const chuteIntent = !player.onGround && pointer.down;
           // купол только пока ЛКМ зажат — иначе морф назад к якорю на земле
           const underChute = chuteIntent;
+          // Shift = тот же рой, что ЛКМ на земле (сжатие у ног), без утрамбовки в тело
+          const chargeAmt = player.onGround
+            ? pointer.down
+              ? jumpCharge
+              : keys.sprint
+                ? 0.9
+                : 0
+            : 0;
+          const charging = chargeAmt > 0.01;
           const gatherU = Math.min(
             1,
             chuteTimer / Math.max(0.001, chute.formTime),
@@ -1341,26 +1348,17 @@
             }
           }
 
-          // плавный blend 0→1: цели едут из облака в тело, без рывка
-          const densifyWant = densifyHeld && !underChute ? 1 : 0;
-          const densifyRate = densifyWant
-            ? SETTINGS.densifyInSpeed
-            : SETTINGS.densifyOutSpeed;
+          // старый densify-в-тело выключаем (на Shift был слишком плотный)
           densifyBlend +=
-            (densifyWant - densifyBlend) *
-            (1 - Math.exp(-densifyRate * dt));
+            (0 - densifyBlend) * (1 - Math.exp(-SETTINGS.densifyOutSpeed * dt));
           const dBlend = densifyBlend;
           const densify = dBlend > 0.02;
 
           let targetScale = 1;
           if (charging) {
-            targetScale = 1 - (1 - SETTINGS.chargeRadiusMin) * jumpCharge;
+            targetScale = 1 - (1 - SETTINGS.chargeRadiusMin) * chargeAmt;
           } else if (underChute) {
             targetScale = chute.canopyRadius / SETTINGS.idleRadius;
-          }
-          if (densify && !underChute) {
-            targetScale *=
-              1 - (1 - SETTINGS.holdRadiusFactor) * dBlend;
           }
 
           const radiusLerp = underChute
