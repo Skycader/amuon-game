@@ -328,11 +328,11 @@
             airFriction: 1.8,
             canopyRadius: 96,
             canopyLift: 52,
-            formTime: 0.5, // ровно 0.5с до полного купола
+            formTime: 0.85, // плавный сбор купола
             closeSpeed: 4, // сворачивание при отпускании SPACE
-            spinSpeed: 0.85, // мягкое вращение купола
+            spinSpeed: 0.7, // мягкое вращение купола
             // перелёт над головой перед посадкой в купол
-            overshoot: 88,
+            overshoot: 72,
           },
 
           // 1px = character.height_m / character.height_px
@@ -1073,7 +1073,8 @@
             // таймер с первого кадра SPACE в воздухе — без паузы «посидели на асфальте»
             chuteTimer = Math.min(chute.formTime, chuteTimer + dt);
             const u = Math.min(1, chuteTimer / chute.formTime);
-            chuteOpen = u * u * (3 - 2 * u);
+            // smootherstep — мягкий старт/финиш
+            chuteOpen = u * u * u * (u * (u * 6 - 15) + 10);
           } else {
             // отпускание SPACE — сразу сбрасываем таймер (без обратного морфа вниз)
             chuteTimer = 0;
@@ -1082,22 +1083,39 @@
 
           if (chuteIntent) recallSwarm();
 
-          // пока купол собирается — обычное падение; торможение только когда готов
-          const canopyReady = parachuting && chuteTimer >= chute.formTime;
-          if (canopyReady) {
-            player.vy += ch.gravity * chute.gravityScale * dt;
+          // торможение включается мягко в хвосте сборки — без удара в конце
+          const formU = Math.min(1, chuteTimer / Math.max(0.001, chute.formTime));
+          let chutePhys = 0;
+          if (parachuting) {
+            if (formU >= 1) chutePhys = 1;
+            else if (formU > 0.55) {
+              const w = (formU - 0.55) / 0.45;
+              chutePhys = w * w * (3 - 2 * w);
+            }
+          }
+          if (chutePhys > 0.001) {
+            const gMix =
+              ch.gravity * (1 - (1 - chute.gravityScale) * chutePhys);
+            player.vy += gMix * dt;
             if (player.vy > 0) {
-              player.vy *= Math.exp(-chute.fallDrag * dt);
-              player.vy = Math.min(player.vy, chute.maxFallSpeed);
+              player.vy *= Math.exp(-chute.fallDrag * chutePhys * dt);
+              if (player.vy > chute.maxFallSpeed) {
+                player.vy +=
+                  (chute.maxFallSpeed - player.vy) *
+                  (1 - Math.exp(-10 * chutePhys * dt));
+              }
             }
             if (ix !== 0) {
-              player.vx += ix * chute.glideAccel * dt;
+              player.vx += ix * chute.glideAccel * chutePhys * dt;
             } else {
-              player.vx *= Math.exp(-chute.airFriction * dt);
+              player.vx *= Math.exp(-chute.airFriction * chutePhys * dt);
             }
-            player.vx += Math.cos(player.aimAngle) * 160 * dt;
-            if (Math.abs(player.vx) > chute.glideMax) {
-              player.vx = Math.sign(player.vx) * chute.glideMax;
+            player.vx += Math.cos(player.aimAngle) * 160 * chutePhys * dt;
+            const gMax =
+              chute.glideMax * chutePhys +
+              Math.abs(player.vx) * (1 - chutePhys);
+            if (Math.abs(player.vx) > gMax) {
+              player.vx = Math.sign(player.vx) * gMax;
             }
           } else {
             player.vy += ch.gravity * dt;
@@ -1268,7 +1286,9 @@
             1,
             chuteTimer / Math.max(0.001, chute.formTime),
           );
-          const gatherT = gatherU * gatherU * (3 - 2 * gatherU);
+          // smootherstep: без рывка на входе/выходе дуги
+          const gatherT =
+            gatherU * gatherU * gatherU * (gatherU * (gatherU * 6 - 15) + 10);
           const feet = feetPos();
           const bodyX = player.x + player.w / 2;
           const bodyY = player.y + player.h * 0.35;
@@ -1313,7 +1333,7 @@
             (targetScale - currentRadiusScale) * radiusFactor;
 
           const rotSpeed = underChute
-            ? chute.spinSpeed * gatherT
+            ? chute.spinSpeed * gatherT * (0.35 + 0.65 * (1 - gatherT))
             : charging || densify
               ? SETTINGS.holdRotationSpeed
               : SETTINGS.idleRotationSpeed;
@@ -1373,8 +1393,12 @@
                 const dome =
                   Math.abs(cv) * spread * 0.18 +
                   (cu * cu + cv * cv) * spread * 0.12;
+                // волна гаснет к финишу — иначе дёргает в конце морфа
                 const wave =
-                  Math.sin(a * 3 + diskAngleOffset * 2) * 1.6 * gatherT;
+                  Math.sin(a * 3 + diskAngleOffset * 2) *
+                  1.1 *
+                  gatherT *
+                  (1 - gatherT);
                 let canopyX, canopyY;
                 if (p.role === "cling") {
                   canopyX = bodyX + cu * spread * 0.22 + p.jitterX * 0.12;
@@ -1429,10 +1453,18 @@
                   2 * bu * (apexX - fromX) + 2 * bt * (toX - apexX);
                 const dsy =
                   2 * bu * (apexY - fromY) + 2 * bt * (toY - apexY);
-                const dsdu = 6 * gatherU * (1 - gatherU);
+                // d(smootherstep)/du = 30 u^2 (1-u)^2
+                const dsdu =
+                  30 *
+                  gatherU *
+                  gatherU *
+                  (1 - gatherU) *
+                  (1 - gatherU);
                 const speedT = dsdu / Math.max(0.001, chute.formTime);
-                p._chuteVx = player.vx + dsx * speedT;
-                p._chuteVy = player.vy + dsy * speedT;
+                // к концу дуги скорость → скорость героя (без щелчка)
+                const settle = gatherT * gatherT;
+                p._chuteVx = player.vx + dsx * speedT * (1 - settle);
+                p._chuteVy = player.vy + dsy * speedT * (1 - settle);
                 stiff = SETTINGS.stiffness * (4 + 4 * gatherT);
               } else {
                 // обычная форма облака
