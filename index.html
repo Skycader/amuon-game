@@ -1404,11 +1404,14 @@
             leadY = bodyY;
           }
 
+          const runCatch = player.onGround && Math.abs(player.vx) > 35;
           const catchK = underChute
             ? Math.min(1, 10 * dt)
-            : densify
-              ? Math.min(1, SETTINGS.densifyCatchUp * dBlend * dt)
-              : 0;
+            : charging || runCatch
+              ? Math.min(1, (keys.sprint ? 12 : 8) * dt)
+              : densify
+                ? Math.min(1, SETTINGS.densifyCatchUp * dBlend * dt)
+                : 0;
 
           for (let i = 0; i < particles.length; i++) {
             const p = particles[i];
@@ -1619,6 +1622,19 @@
 
               if (dBlend > 0.35 && p.mode !== "ground") {
                 const sk = Math.min(1, 8 * dBlend * dt);
+                p.x += (tx - p.x) * sk;
+                p.y += (ty - p.y) * sk;
+              }
+
+              // бег/спринт: мягко догоняют цели, сильнее если отстали сзади
+              if (runCatch && p.mode !== "ground") {
+                const face =
+                  Math.abs(player.vx) > 20
+                    ? Math.sign(player.vx)
+                    : player.facing;
+                const behind = (tx - p.x) * face; // >0 цель впереди частицы
+                const rate = (keys.sprint ? 9 : 6) * (behind > 0 ? 1.35 : 0.75);
+                const sk = Math.min(1, rate * dt);
                 p.x += (tx - p.x) * sk;
                 p.y += (ty - p.y) * sk;
               }
