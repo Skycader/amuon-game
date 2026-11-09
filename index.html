@@ -224,7 +224,7 @@
         <span class="unit">N</span>
       </div>
       <div class="hint">
-        <b>ЛКМ</b> — спринт<br />
+        <b>Shift</b> — спринт<br />
         <b>ПКМ</b> — прицел удара
       </div>
     </div>
@@ -235,10 +235,10 @@
       <div class="eyebrow">// controls</div>
       <div class="hint">
         <b>A/D</b> или стрелки — бег<br />
-        <b>ЛКМ</b> / <b>Shift</b> — спринт<br />
+        <b>Shift</b> — спринт<br />
         курсор — куда смотрит / прыгает<br />
-        <b>SPACE</b> — заряд, отпусти — прыжок по прицелу<br />
-        <b>SPACE</b> в падении — парашют / планирование<br />
+        <b>ЛКМ</b> — заряд, отпусти — прыжок по прицелу<br />
+        <b>ЛКМ</b> в падении — парашют / парение<br />
         <b>S</b> / ↓ — спрыгнуть с крыши
       </div>
     </div>
@@ -317,7 +317,7 @@
             airControl: 0.55,
           },
 
-          // SPACE в падении — амюоны как парашют
+          // ЛКМ в падении — амюоны как парашют / парение
           parachute: {
             deployVy: 60,
             gravityScale: 0.18,
@@ -329,7 +329,7 @@
             canopyRadius: 96,
             canopyLift: 52,
             formTime: 0.85, // плавный сбор купола
-            closeSpeed: 4, // сворачивание при отпускании SPACE
+            closeSpeed: 4, // сворачивание при отпускании ЛКМ
             spinSpeed: 0.7, // мягкое вращение купола
             // перелёт над головой перед посадкой в купол
             overshoot: 72,
@@ -396,7 +396,7 @@
         let dropWasDown = false;
         let dropThrough = 0; // сек игнора one-way платформ после S
         let chuteOpen = 0; // 0..1 визуал/физика
-        let chuteTimer = 0; // сек удержания SPACE в падении
+        let chuteTimer = 0; // сек удержания ЛКМ в падении
         let parachuting = false;
         let densifyBlend = 0; // 0..1 плавное втягивание в тело на спринте
 
@@ -413,13 +413,11 @@
           if (code === "KeyA" || code === "ArrowLeft") return "left";
           if (code === "KeyD" || code === "ArrowRight") return "right";
           if (code === "KeyS" || code === "ArrowDown") return "down";
-          if (code === "Space") return "jump";
           if (code === "ShiftLeft" || code === "ShiftRight") return "sprint";
           const k = (key || "").toLowerCase();
           if (k === "a" || k === "ф") return "left";
           if (k === "d" || k === "в") return "right";
           if (k === "s" || k === "ы") return "down";
-          if (k === " ") return "jump";
           return null;
         }
 
@@ -427,13 +425,13 @@
           const dir = mapKey(e.code, e.key);
           if (!dir) return;
           keys[dir] = true;
-          if (dir === "jump" || dir === "down") e.preventDefault();
+          if (dir === "down") e.preventDefault();
         });
         window.addEventListener("keyup", (e) => {
           const dir = mapKey(e.code, e.key);
           if (!dir) return;
           keys[dir] = false;
-          if (dir === "jump" || dir === "down") e.preventDefault();
+          if (dir === "down") e.preventDefault();
         });
         window.addEventListener("blur", () => {
           keys.left = keys.right = keys.jump = keys.down = keys.sprint = false;
@@ -996,7 +994,8 @@
           if (keys.right) ix += 1;
           // facing задаёт курсор; A/D только двигают
 
-          const sprinting = pointer.down || keys.sprint;
+          const jumpHeld = pointer.down; // ЛКМ = прыжок / парашют
+          const sprinting = keys.sprint;
           const moveSpeed = ch.speed * (sprinting ? ch.sprintMult : 1);
           const targetVx = ix * moveSpeed;
 
@@ -1016,13 +1015,13 @@
             player.runPhase += (snap - player.runPhase) * Math.min(1, 12 * dt);
           }
 
-          // заряд прыжка: SPACE на земле — рой уплотняется у ног
-          if (keys.jump && player.onGround) {
+          // заряд прыжка: ЛКМ на земле — рой уплотняется у ног
+          if (jumpHeld && player.onGround) {
             jumpCharge = Math.min(1, jumpCharge + dt / ch.chargeTime);
           }
 
-          // отпускание SPACE — баллистический прыжок по прицелу (как на дуге)
-          if (jumpWasDown && !keys.jump && player.onGround && jumpCharge > 0.02) {
+          // отпускание ЛКМ — баллистический прыжок по прицелу
+          if (jumpWasDown && !jumpHeld && player.onGround && jumpCharge > 0.02) {
             const charge = jumpCharge;
             const power = ch.jumpMin + (ch.jumpMax - ch.jumpMin) * charge;
             const jx = Math.cos(player.aimAngle);
@@ -1048,8 +1047,8 @@
             jumpCharge = 0;
             chuteOpen = 0;
           }
-          if (!keys.jump && player.onGround) jumpCharge = 0;
-          jumpWasDown = keys.jump;
+          if (!jumpHeld && player.onGround) jumpCharge = 0;
+          jumpWasDown = jumpHeld;
 
           // S / ↓ — спрыгнуть с one-way крыши (земля не пропускается)
           if (keys.down && !dropWasDown && player.onGround) {
@@ -1061,22 +1060,22 @@
           dropWasDown = keys.down;
           if (dropThrough > 0) dropThrough -= dt;
 
-          // парашют: SPACE в воздухе — рой сразу едет в купол; физика — уже в падении
+          // парашют: ЛКМ в воздухе — рой сразу едет в купол; физика — уже в падении
           const chute = SETTINGS.parachute;
-          const chuteIntent = !player.onGround && keys.jump;
+          const chuteIntent = !player.onGround && jumpHeld;
           parachuting =
             chuteIntent && player.vy > chute.deployVy;
           if (player.onGround) {
             chuteTimer = 0;
             chuteOpen = 0;
           } else if (chuteIntent) {
-            // таймер с первого кадра SPACE в воздухе — без паузы «посидели на асфальте»
+            // таймер с первого кадра ЛКМ в воздухе
             chuteTimer = Math.min(chute.formTime, chuteTimer + dt);
             const u = Math.min(1, chuteTimer / chute.formTime);
             // smootherstep — мягкий старт/финиш
             chuteOpen = u * u * u * (u * (u * 6 - 15) + 10);
           } else {
-            // отпускание SPACE — сразу сбрасываем таймер (без обратного морфа вниз)
+            // отпускание ЛКМ — сразу сбрасываем таймер (без обратного морфа вниз)
             chuteTimer = 0;
             chuteOpen = 0;
           }
@@ -1276,11 +1275,11 @@
         }
 
         function updateSwarm(dt) {
-          const charging = keys.jump && player.onGround && jumpCharge > 0.01;
-          const densifyHeld = pointer.down || keys.sprint;
+          const charging = pointer.down && player.onGround && jumpCharge > 0.01;
+          const densifyHeld = keys.sprint;
           const chute = SETTINGS.parachute;
-          const chuteIntent = !player.onGround && keys.jump;
-          // купол только пока SPACE зажат — иначе морф назад к якорю на земле
+          const chuteIntent = !player.onGround && pointer.down;
+          // купол только пока ЛКМ зажат — иначе морф назад к якорю на земле
           const underChute = chuteIntent;
           const gatherU = Math.min(
             1,
@@ -1858,7 +1857,7 @@
         }
 
         function drawJumpAim() {
-          if (!(keys.jump && player.onGround && jumpCharge > 0.02)) return;
+          if (!(pointer.down && player.onGround && jumpCharge > 0.02)) return;
 
           const ang = player.aimAngle;
           const power =
