@@ -285,12 +285,14 @@
           agilityMax: 1.5,
           densifyCatchUp: 14,
 
-          // падение: подушка → удар → спираль обратно в сферу
+          // падение: у тела → в последний момент подушка → удар → спираль
           landCushion: {
-            braceVy: 90,
-            softDrag: 1.1,
-            braceStretch: 0.78,
-            burstMinImpact: 150,
+            fastFallVy: 520, // ниже — без амортизации
+            braceReach: 70, // px до поверхности: только тут тянемся вниз
+            softDrag: 2.4,
+            braceStretch: 0.95,
+            fallClingScale: 0.38, // плотно к телу пока летим
+            burstMinImpact: 480,
             burstTime: 0.4,
             spiralTime: 1.3,
             burstSpeed: 620,
@@ -928,21 +930,21 @@
 
         function beginLandBurst(impact) {
           const lc = SETTINGS.landCushion;
-          const braced = landFx.phase === "brace";
-          const t = Math.min(
-            1,
-            Math.max(0, (impact - lc.burstMinImpact) / 850),
-          );
-          if (!braced && t < 0.08) {
+          // мягкое приземление — просто обратно в сферу, без подушки/разлёта
+          if (impact < lc.burstMinImpact) {
             recallSwarm();
             landFx.phase = "idle";
             landFx.t = 0;
             landFx.impact = 0;
             return;
           }
+          const t = Math.min(
+            1,
+            Math.max(0, (impact - lc.burstMinImpact) / 700),
+          );
           landFx.phase = "burst";
           landFx.t = 0;
-          landFx.impact = Math.max(t, braced ? 0.45 : 0);
+          landFx.impact = Math.max(0.35, t);
           const power = lc.burstSpeed * (0.55 + 0.6 * landFx.impact);
           const feet = feetPos();
           for (let i = 0; i < particles.length; i++) {
@@ -951,7 +953,12 @@
             p.chuteAnchored = false;
             // удар: разлёт от ног наружу и вверх, как от удара о подушку
             const dx = p.x - feet.x;
-            const side = Math.abs(dx) < 4 ? (Math.random() < 0.5 ? -1 : 1) : Math.sign(dx);
+            const side =
+              Math.abs(dx) < 4
+                ? Math.random() < 0.5
+                  ? -1
+                  : 1
+                : Math.sign(dx);
             const theta =
               -Math.PI * 0.55 +
               side * (0.35 + Math.random() * 0.85) +
@@ -1211,22 +1218,29 @@
             }
           }
 
-          // свободное падение: рой тянется к земле как подушка
+          // амортизация только в последний миг быстрого падения
           const lc = SETTINGS.landCushion;
           if (
             !player.onGround &&
             !chuteIntent &&
-            player.vy > lc.braceVy &&
+            player.vy > lc.fastFallVy &&
             landFx.phase !== "burst" &&
             landFx.phase !== "spiral"
           ) {
-            landFx.phase = "brace";
-            const stretch = Math.min(1, (player.vy - lc.braceVy) / 650);
-            player.vy *= Math.exp(-lc.softDrag * stretch * dt);
+            const surfY = (surfaceAtFeet() || { y: GROUND_Y() }).y;
+            const dist = surfY - (player.y + player.h);
+            if (dist >= 0 && dist < lc.braceReach) {
+              landFx.phase = "brace";
+              const prox = 1 - dist / lc.braceReach;
+              const prox2 = prox * prox;
+              player.vy *= Math.exp(-lc.softDrag * prox2 * dt);
+            } else if (landFx.phase === "brace") {
+              landFx.phase = "idle";
+            }
           } else if (
             !player.onGround &&
             landFx.phase === "brace" &&
-            (chuteIntent || player.vy < lc.braceVy * 0.45)
+            (chuteIntent || player.vy < lc.fastFallVy * 0.7)
           ) {
             landFx.phase = "idle";
           }
@@ -1439,18 +1453,38 @@
               landFx.impact = 0;
             }
           }
+          const cushionY = (surfaceAtFeet() || { y: GROUND_Y() }).y;
+          const distToSurf = cushionY - (player.y + player.h);
+          const fastFall = !player.onGround && player.vy > lc.fastFallVy;
+          const nearImpact =
+            distToSurf >= 0 && distToSurf < lc.braceReach;
           const bracing =
             !underChute &&
             !charging &&
             landFx.phase !== "burst" &&
             landFx.phase !== "spiral" &&
+            fastFall &&
+            nearImpact;
+          // падение без подушки — рой жмётся к телу
+          const fallCling =
+            !underChute &&
+            !charging &&
             !player.onGround &&
-            player.vy > lc.braceVy;
+            player.vy > 60 &&
+            !bracing &&
+            landFx.phase !== "burst" &&
+            landFx.phase !== "spiral";
           if (bracing) landFx.phase = "brace";
           else if (landFx.phase === "brace" && !bracing) landFx.phase = "idle";
-          const cushionY = (surfaceAtFeet() || { y: GROUND_Y() }).y;
           const inLandFx =
             landFx.phase === "burst" || landFx.phase === "spiral";
+          // насколько сильно тянемся вниз в последний миг (0..1)
+          const braceProx = bracing
+            ? (() => {
+                const u = 1 - Math.max(0, distToSurf) / lc.braceReach;
+                return u * u * (3 - 2 * u);
+              })()
+            : 0;
 
           if (!chuteIntent) {
             for (let i = 0; i < particles.length; i++) {
@@ -1470,7 +1504,12 @@
           } else if (underChute) {
             targetScale = chute.canopyRadius / SETTINGS.idleRadius;
           } else if (bracing) {
-            targetScale = 1.15 + lc.braceStretch * 0.35;
+            // из плотного у тела → быстрый размах подушки у земли
+            targetScale =
+              lc.fallClingScale * (1 - braceProx) +
+              (1.2 + lc.braceStretch * 0.4) * braceProx;
+          } else if (fallCling) {
+            targetScale = lc.fallClingScale;
           } else if (landFx.phase === "burst") {
             targetScale = 1.55 + landFx.impact * 0.55;
           } else if (landFx.phase === "spiral") {
@@ -1482,9 +1521,13 @@
             ? 20
             : densify
               ? SETTINGS.densifyRadiusLerp
-              : bracing || inLandFx
-                ? 10
-                : SETTINGS.radiusLerpSpeed;
+              : bracing
+                ? 28
+                : fallCling
+                  ? 14
+                  : inLandFx
+                    ? 10
+                    : SETTINGS.radiusLerpSpeed;
           const radiusFactor = 1 - Math.exp(-radiusLerp * dt);
           currentRadiusScale +=
             (targetScale - currentRadiusScale) * radiusFactor;
@@ -1495,13 +1538,13 @@
               ? SETTINGS.holdRotationSpeed
               : landFx.phase === "spiral"
                 ? SETTINGS.idleRotationSpeed * 3.2
-                : bracing
-                  ? SETTINGS.idleRotationSpeed * 0.35
+                : fallCling || bracing
+                  ? SETTINGS.idleRotationSpeed * 0.55
                   : SETTINGS.idleRotationSpeed;
           diskAngleOffset += rotSpeed * dt;
 
           const cohesionTarget =
-            densify || charging || underChute || bracing || inLandFx
+            densify || charging || underChute || fallCling || bracing || inLandFx
               ? 1
               : speed > 420
                 ? 0.28
@@ -1546,12 +1589,21 @@
 
             let tx, ty, stiff;
 
-            if (p.mode === "ground" && !underChute && !bracing && !inLandFx) {
+            if (
+              p.mode === "ground" &&
+              !underChute &&
+              !bracing &&
+              !fallCling &&
+              !inLandFx
+            ) {
               tx = p.homeX;
               ty = p.homeY;
               stiff = SETTINGS.stiffness * 0.55;
             } else {
-              if ((underChute || bracing || inLandFx) && p.mode === "ground") {
+              if (
+                (underChute || bracing || fallCling || inLandFx) &&
+                p.mode === "ground"
+              ) {
                 p.mode = "follow";
               }
 
@@ -1679,37 +1731,35 @@
                 ty += (bodyY - rise) * ease * 0.15;
                 stiff = SETTINGS.stiffness * (1.2 + 3.5 * ease);
               } else if (bracing) {
-                // вытягивание к земле — подушка амортизации
-                const fallT = Math.min(
-                  1,
-                  (player.vy - lc.braceVy) / 700,
-                );
-                const stretch =
-                  lc.braceStretch *
-                  fallT *
-                  fallT *
-                  (3 - 2 * fallT);
+                // последний миг: из плотного у тела резко в подушку у земли
                 const formX =
-                  leadX + Math.cos(a) * r * p.radiusFrac + p.jitterX;
+                  bodyX + Math.cos(a) * r * p.radiusFrac + p.jitterX * 0.35;
                 const formY =
-                  leadY + Math.sin(a) * r * p.radiusFrac + p.jitterY;
-                const padSpread = r * (1.15 + stretch * 0.85);
+                  bodyY + Math.sin(a) * r * p.radiusFrac + p.jitterY * 0.35;
+                const padSpread = SETTINGS.idleRadius * (1.05 + braceProx * 0.9);
                 const padX =
                   feet.x +
                   Math.cos(a) * padSpread * p.radiusFrac * 1.05 +
-                  p.jitterX * 0.5;
+                  p.jitterX * 0.45;
                 const padY =
                   cushionY -
-                  4 -
-                  Math.abs(Math.sin(a)) * 6 * (1 - stretch) -
-                  p.radiusFrac * 8 * (1 - stretch * 0.5);
-                // cling ближе к ногам, orbit — шире подушка
+                  3 -
+                  Math.abs(Math.sin(a)) * 5 * (1 - braceProx) -
+                  p.radiusFrac * 6 * (1 - braceProx);
                 const roleBias =
-                  p.role === "cling" ? 1.15 : p.role === "escort" ? 1 : 0.85;
-                const s = Math.min(1, stretch * roleBias);
+                  p.role === "cling" ? 1.1 : p.role === "escort" ? 1 : 0.9;
+                const s = Math.min(1, braceProx * lc.braceStretch * roleBias);
                 tx = formX + (padX - formX) * s;
                 ty = formY + (padY - formY) * s;
-                stiff = SETTINGS.stiffness * (1.6 + 2.8 * s);
+                stiff = SETTINGS.stiffness * (2.4 + 4.5 * s);
+              } else if (fallCling) {
+                // падение: очень плотно к телу, без вытягивания вниз
+                const clingR = r * (0.55 + p.radiusFrac * 0.45);
+                tx = bodyX + Math.cos(a) * clingR + p.jitterX * 0.2;
+                ty = bodyY + Math.sin(a) * clingR * 0.85 + p.jitterY * 0.2;
+                stiff =
+                  SETTINGS.stiffness *
+                  (p.role === "cling" ? 5.5 : p.role === "escort" ? 4.2 : 3.4);
               } else {
                 // обычная форма облака
                 const formX =
@@ -1806,9 +1856,29 @@
                 p.vx *= 0.85;
               }
             } else {
-              if (catchK > 0 && p.mode !== "ground" && !inLandFx && !bracing) {
+              if (
+                catchK > 0 &&
+                p.mode !== "ground" &&
+                !inLandFx &&
+                !bracing &&
+                !fallCling
+              ) {
                 p.vx += (player.vx - p.vx) * catchK;
                 p.vy += (player.vy - p.vy) * catchK;
+              }
+
+              // в падении плотно держимся за тело
+              if (fallCling && p.mode !== "ground") {
+                const sk = Math.min(1, 14 * dt);
+                p.x += (tx - p.x) * sk;
+                p.y += (ty - p.y) * sk;
+                p.vx += (player.vx - p.vx) * Math.min(1, 10 * dt);
+                p.vy += (player.vy - p.vy) * Math.min(1, 10 * dt);
+              }
+              if (bracing && p.mode !== "ground") {
+                const sk = Math.min(1, (8 + 18 * braceProx) * dt);
+                p.x += (tx - p.x) * sk;
+                p.y += (ty - p.y) * sk;
               }
 
               const damp =
