@@ -298,8 +298,10 @@
             burstSpeed: 620,
           },
 
-          // прыжок-рогатка: при полном заряде 90% на земле, 10% с героем
-          slingStayAtFullCharge: 0.9,
+          // прыжок: не-cling чуть отстают и мягко догоняют (без залипания на земле)
+          slingStayAtFullCharge: 0.55,
+          slingTrailSoft: 0.7,
+          slingTrailDecay: 2.8,
 
           // доли роя в ОДНОМ облаке (не отдельные кольца)
           clingFrac: 0.14,
@@ -861,53 +863,26 @@
           player.facing = dx >= 0 ? 1 : -1;
         }
 
-        // при прыжке: orbit остаются на земле; cling (~10%) всегда с героем вплотную
+        // при прыжке: все остаются follow; не-cling чуть отстают и мягко догоняют
         function splitSwarmOnJump(charge, jx, jy) {
-          const stayFrac = SETTINGS.slingStayAtFullCharge * charge;
+          const trail = SETTINGS.slingStayAtFullCharge * charge;
           const n = particles.length;
-          const feet = feetPos();
-          const groundR = SETTINGS.idleRadius * SETTINGS.chargeRadiusMin * 1.4;
-
-          const stayPool = [];
           for (let i = 0; i < n; i++) {
             const p = particles[i];
             p.mode = "follow";
-            // cling никогда не оставляем на земле
-            if (p.role !== "cling") stayPool.push(i);
-          }
-
-          let stayCount = Math.min(
-            stayPool.length,
-            Math.round(n * stayFrac),
-          );
-          for (let i = 0; i < stayCount; i++) {
-            const j = i + Math.floor(Math.random() * (stayPool.length - i));
-            const tmp = stayPool[i];
-            stayPool[i] = stayPool[j];
-            stayPool[j] = tmp;
-          }
-
-          for (let i = 0; i < stayCount; i++) {
-            const p = particles[stayPool[i]];
-            p.mode = "ground";
-            const a = p.angle;
-            p.homeX = feet.x + Math.cos(a) * groundR * p.radiusFrac + p.jitterX;
-            p.homeY =
-              feet.y + Math.sin(a) * groundR * p.radiusFrac * 0.55 + p.jitterY;
-            const kick = 90 + Math.random() * 140;
-            p.vx -= jx * kick;
-            p.vy -= jy * kick;
-          }
-
-          for (let i = 0; i < n; i++) {
-            const p = particles[i];
-            if (p.mode !== "follow") continue;
-            const boost =
-              p.role === "cling"
-                ? 40 + Math.random() * 60
-                : 180 + Math.random() * 260 * charge;
-            p.vx += jx * boost;
-            p.vy += jy * boost;
+            if (p.role === "cling") {
+              const boost = 40 + Math.random() * 60;
+              p.vx += jx * boost;
+              p.vy += jy * boost;
+              p.trailSoft = 0;
+            } else {
+              // лёгкий толчок назад + частичный уход с героем → шлейф без залипания
+              const back = (70 + 140 * trail) * (0.55 + Math.random() * 0.7);
+              const withJump = (50 + 120 * (1 - trail)) * (0.5 + Math.random() * 0.6);
+              p.vx += -jx * back + jx * withJump;
+              p.vy += -jy * back + jy * withJump;
+              p.trailSoft = SETTINGS.slingTrailSoft * (0.55 + 0.45 * trail);
+            }
           }
         }
 
@@ -920,9 +895,10 @@
               const dx = cx - p.x;
               const dy = cy - p.y;
               const d = Math.hypot(dx, dy) || 1;
-              // сразу трогаются с пола, без паузы и без резкого телепорта
-              p.vx += (dx / d) * 200 + player.vx * 0.3;
-              p.vy += (dy / d) * 200 + player.vy * 0.3;
+              // мягкий старт — без резкого импульса
+              p.vx += (dx / d) * 70 + player.vx * 0.2;
+              p.vy += (dy / d) * 70 + player.vy * 0.2;
+              p.trailSoft = Math.max(p.trailSoft || 0, 0.55);
             }
             p.mode = "follow";
           }
@@ -930,7 +906,7 @@
 
         function beginLandBurst(impact) {
           const lc = SETTINGS.landCushion;
-          // мягкое приземление — просто обратно в сферу, без подушки/разлёта
+          // мягкое приземление — сразу кучкой обратно в сферу
           if (impact < lc.burstMinImpact) {
             recallSwarm();
             landFx.phase = "idle";
@@ -1586,6 +1562,10 @@
           for (let i = 0; i < particles.length; i++) {
             const p = particles[i];
             p.twinklePhase += SETTINGS.twinkleSpeed * dt;
+            if (p.trailSoft > 0.001) {
+              p.trailSoft *= Math.exp(-SETTINGS.slingTrailDecay * dt);
+              if (p.trailSoft < 0.001) p.trailSoft = 0;
+            }
 
             let tx, ty, stiff;
 
@@ -1593,17 +1573,13 @@
               p.mode === "ground" &&
               !underChute &&
               !bracing &&
-              !fallCling &&
               !inLandFx
             ) {
               tx = p.homeX;
               ty = p.homeY;
               stiff = SETTINGS.stiffness * 0.55;
             } else {
-              if (
-                (underChute || bracing || fallCling || inLandFx) &&
-                p.mode === "ground"
-              ) {
+              if ((underChute || bracing || inLandFx) && p.mode === "ground") {
                 p.mode = "follow";
               }
 
@@ -1867,28 +1843,30 @@
                 p.vy += (player.vy - p.vy) * catchK;
               }
 
-              // в падении плотно держимся за тело
-              if (fallCling && p.mode !== "ground") {
-                const sk = Math.min(1, 14 * dt);
+              // в падении мягко подтягиваемся к телу (без жёсткого снапа)
+              if (fallCling && p.mode !== "ground" && !(p.trailSoft > 0.2)) {
+                const sk = Math.min(1, 4.5 * dt);
                 p.x += (tx - p.x) * sk;
                 p.y += (ty - p.y) * sk;
-                p.vx += (player.vx - p.vx) * Math.min(1, 10 * dt);
-                p.vy += (player.vy - p.vy) * Math.min(1, 10 * dt);
+                p.vx += (player.vx - p.vx) * Math.min(1, 5 * dt);
+                p.vy += (player.vy - p.vy) * Math.min(1, 5 * dt);
               }
               if (bracing && p.mode !== "ground") {
-                const sk = Math.min(1, (8 + 18 * braceProx) * dt);
+                const sk = Math.min(1, (5 + 10 * braceProx) * dt);
                 p.x += (tx - p.x) * sk;
                 p.y += (ty - p.y) * sk;
               }
 
+              const trail = p.trailSoft || 0;
+              const useStiff = stiff * (1 - 0.72 * trail);
               const damp =
                 landFx.phase === "spiral"
                   ? SETTINGS.damping * 1.15
-                  : SETTINGS.damping;
+                  : SETTINGS.damping * (1 + 0.45 * trail);
               const fx =
-                (tx - p.x) * stiff * p.agility - p.vx * damp;
+                (tx - p.x) * useStiff * p.agility - p.vx * damp;
               const fy =
-                (ty - p.y) * stiff * p.agility - p.vy * damp;
+                (ty - p.y) * useStiff * p.agility - p.vy * damp;
 
               p.vx += fx * dt;
               p.vy += fy * dt;
