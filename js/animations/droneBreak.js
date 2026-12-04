@@ -66,6 +66,80 @@ function droneParts(s) {
   return list;
 }
 
+// Пробитие копьём: дрон распадается на 3–5 крупных деталей, которые
+// уносит по ходу копья (корпус, два луча с моторами, подвес, винт).
+function destroyDroneChunks(d, nx, ny) {
+  const D = SETTINGS.drones;
+  const S = SETTINGS.spear;
+  const J = SETTINGS.props.junk;
+  const s = D.size;
+  const c = Math.cos(d.rot);
+  const sn = Math.sin(d.rot);
+  const ang = d.rot;
+  // крупные куски: форма, смещение, размер, цвет
+  const all = [
+    { shape: "rect", lx: 0, ly: -0.01, w: 0.36, h: 0.13, a: 0, color: "#b9c0c4", keep: true },
+    { shape: "rod", lx: -0.25, ly: -0.06, w: 0.4, h: 0.04, a: -0.3, color: "#3a4146" },
+    { shape: "rod", lx: 0.25, ly: -0.06, w: 0.4, h: 0.04, a: 0.3, color: "#3a4146" },
+    { shape: "rect", lx: 0, ly: 0.14, w: 0.12, h: 0.1, a: 0, color: "#23282c" },
+    { shape: "blade", lx: 0.36, ly: -0.15, w: 0.3, h: 0.035, a: 0.2, color: "#15191c" },
+  ];
+  const n = brInt(S.chunks);
+  const pick = [all[0]];
+  const rest = all.slice(1).sort(() => Math.random() - 0.5);
+  for (let i = 0; pick.length < n && i < rest.length; i++) pick.push(rest[i]);
+
+  for (let i = 0; i < pick.length; i++) {
+    const q = pick[i];
+    const lx = q.lx * s;
+    const ly = q.ly * s;
+    const side = (Math.random() - 0.5) * 2;
+    const m = S.chunkPush * (0.7 + Math.random() * 0.6);
+    let vx = d.vx * 0.4 + nx * m - ny * side * 90 + (lx > 0 ? 60 : -60);
+    let vy = d.vy * 0.4 + ny * m + nx * side * 90 - 80 - Math.random() * 120;
+    junk.push({
+      kind: "part",
+      shape: q.shape,
+      w: q.w * s,
+      h: q.h * s,
+      x: d.x + c * lx - sn * ly,
+      y: d.y + sn * lx + c * ly,
+      vx,
+      vy,
+      rot: ang + q.a,
+      spin: d.spin + (Math.random() - 0.5) * 18,
+      r: (Math.max(q.w, q.h) * s) / 2,
+      rb: Math.max(2, (Math.min(q.w, q.h) * s) / 2),
+      color: q.color,
+      life: J.life,
+      fade: J.fadeTail,
+      grounded: false,
+      culled: false,
+    });
+  }
+  // пара искр в месте пробоя
+  for (let k = 0; k < 4; k++) {
+    const life = 0.2 + Math.random() * 0.3;
+    junk.push({
+      kind: "spark",
+      x: d.x,
+      y: d.y,
+      vx: nx * 300 + (Math.random() - 0.5) * 300,
+      vy: ny * 300 + (Math.random() - 0.5) * 300,
+      rot: 0,
+      spin: 0,
+      r: 1,
+      rb: 1,
+      color: brPick(DRONE_SPARKS),
+      life,
+      fade: life,
+      grounded: false,
+      culled: false,
+    });
+  }
+  trimJunk();
+}
+
 function destroyDrone(d) {
   const D = SETTINGS.drones;
   const J = SETTINGS.props.junk;

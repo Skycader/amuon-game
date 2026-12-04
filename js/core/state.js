@@ -7,6 +7,7 @@ const keys = {
   sprint: false,
   pulse: false, // SPACE — взмах купола
 };
+let currentWeapon = "blob"; // blob (сгусток) | spear (копьё)
 let jumpWasDown = false;
 let jumpCharge = 0; // 0..1
 let wasAirborne = false;

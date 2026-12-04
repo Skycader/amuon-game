@@ -19,6 +19,26 @@ function droneParticleHits(d) {
   for (let i = 0; i < particles.length; i++) {
     const p = particles[i];
     if (p.mode !== "follow") continue;
+    if (p.spearLife > 0) {
+      // копьё: быстрая частица — проверяем отрезок пути за кадр (без туннелирования)
+      const ax = (p.prevX - d.x) / (a + p.size);
+      const ay = (p.prevY - d.y) / (b + p.size);
+      const bx = (p.x - d.x) / (a + p.size);
+      const by = (p.y - d.y) / (b + p.size);
+      const sx = bx - ax;
+      const sy = by - ay;
+      const l2 = sx * sx + sy * sy;
+      let t = l2 > 1e-9 ? -(ax * sx + ay * sy) / l2 : 0;
+      t = Math.max(0, Math.min(1, t));
+      const qx = ax + sx * t;
+      const qy = ay + sy * t;
+      if (qx * qx + qy * qy <= 1) {
+        const sp = Math.hypot(p.vx, p.vy) || 1;
+        d.pierce = { x: p.vx / sp, y: p.vy / sp };
+        return;
+      }
+      continue;
+    }
     const dx = p.x - d.x;
     if (dx > a + 4 || dx < -a - 4) continue;
     const dy = p.y - d.y;
@@ -120,7 +140,13 @@ function updateDrones(dt) {
 
     // сильно выбитый вниз — разбивается о землю
     if (d.y > gy - D.size * 0.2 && d.vy > 350) d.dmg = D.hp;
-    if (d.dmg >= D.hp) {
+    if (d.pierce) {
+      // пробит копьём насквозь: 3–5 крупных деталей, без толчка и каши
+      destroyDroneChunks(d, d.pierce.x, d.pierce.y);
+      d.pierce = null;
+      d.dead = true;
+      d.timer = D.respawn;
+    } else if (d.dmg >= D.hp) {
       destroyDrone(d);
       d.dead = true;
       d.timer = D.respawn;

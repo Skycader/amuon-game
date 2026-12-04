@@ -104,7 +104,7 @@
 }
 #controlsPanel:hover .ctl-body {
   width: 292px;
-  height: 222px;
+  height: 236px;
   padding: 10px 16px;
   opacity: 1;
 }
@@ -112,3 +112,89 @@
   opacity: 0;
   pointer-events: none;
 }
+
+/* выбор оружия: квадрат справа от «?», меню раскрывается вверх */
+#weaponPanel {
+  bottom: 18px;
+  left: 62px;
+  min-width: 0;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  cursor: pointer;
+}
+#weaponPanel .wp-cur {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+#weaponPanel .wp-cur svg {
+  width: 24px;
+  height: 24px;
+  filter: drop-shadow(0 0 4px rgba(46, 230, 214, 0.6));
+}
+#weaponPanel .wp-menu {
+  position: absolute;
+  left: -1px;
+  bottom: -1px;
+  width: 280px;
+  padding: 10px 12px;
+  background: linear-gradient(
+    160deg,
+    rgba(10, 30, 35, 0.92),
+    rgba(4, 16, 20, 0.92)
+  );
+  border: 1px solid var(--line);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(6px);
+  transition:
+    opacity 0.18s,
+    transform 0.2s,
+    visibility 0.2s;
+}
+#weaponPanel:hover .wp-menu {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+}
+#weaponPanel:hover .wp-cur {
+  opacity: 0;
+}
+.wp-item {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 6px;
+  margin-top: 4px;
+  border: 1px solid transparent;
+  font-size: 9px;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+.wp-item b {
+  color: var(--text-bright);
+  font-weight: 500;
+  font-size: 10px;
+}
+.wp-item:hover {
+  border-color: var(--line-bright);
+  background: rgba(46, 230, 214, 0.06);
+}
+.wp-item.active {
+  border-color: var(--cyan-dim);
+  box-shadow: inset 0 0 8px rgba(46, 230, 214, 0.15);
+}
+.wp-icon {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--line-bright);
+  background: rgba(0, 0, 0, 0.3);
+}
+

@@ -28,7 +28,7 @@ function drawAimArrow() {
   ctx.shadowBlur = 14;
   ctx.lineWidth = 2;
   // тусклая, пока удержание < minHold (удар ещё не «заряжен»)
-  const ready = pointer.aimHold >= SETTINGS.vortex.minHold;
+  const ready = pointer.aimHold >= attackMinHold();
   ctx.globalAlpha =
     (0.4 + 0.5 * Math.min(dist / SETTINGS.attackMinDragDistance, 1)) *
     (ready ? 1 : 0.35);
@@ -38,25 +38,28 @@ function drawAimArrow() {
   ctx.lineTo(sx1, sy1);
   ctx.stroke();
 
-  const { spreadAngle } = attackParamsForDrag(dist);
-  const coneLen = len * 0.92;
-  const leftAngle = angle - spreadAngle / 2;
-  const rightAngle = angle + spreadAngle / 2;
-  ctx.globalAlpha *= 0.4;
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(sx0, sy0);
-  ctx.lineTo(
-    sx0 + Math.cos(leftAngle) * coneLen,
-    sy0 + Math.sin(leftAngle) * coneLen,
-  );
-  ctx.moveTo(sx0, sy0);
-  ctx.lineTo(
-    sx0 + Math.cos(rightAngle) * coneLen,
-    sy0 + Math.sin(rightAngle) * coneLen,
-  );
-  ctx.stroke();
-  ctx.globalAlpha /= 0.4;
+  // у копья конуса разброса нет — летит тонкой линией
+  if (currentWeapon !== "spear") {
+    const { spreadAngle } = attackParamsForDrag(dist);
+    const coneLen = len * 0.92;
+    const leftAngle = angle - spreadAngle / 2;
+    const rightAngle = angle + spreadAngle / 2;
+    ctx.globalAlpha *= 0.4;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(sx0, sy0);
+    ctx.lineTo(
+      sx0 + Math.cos(leftAngle) * coneLen,
+      sy0 + Math.sin(leftAngle) * coneLen,
+    );
+    ctx.moveTo(sx0, sy0);
+    ctx.lineTo(
+      sx0 + Math.cos(rightAngle) * coneLen,
+      sy0 + Math.sin(rightAngle) * coneLen,
+    );
+    ctx.stroke();
+    ctx.globalAlpha /= 0.4;
+  }
 
   ctx.beginPath();
   ctx.moveTo(sx1, sy1);

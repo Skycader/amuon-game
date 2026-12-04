@@ -35,7 +35,7 @@ function updateSwarm(dt) {
   const sprintOn = keys.sprint && !underChute && !charging;
   const vBlend = updateVortex(
     dt,
-    pointer.aiming && !underChute && !charging,
+    pointer.aiming && !underChute && !charging && currentWeapon !== "spear",
     sprintOn,
   );
   const vbAny = Math.max(vBlend, sprintVortexBlend);
@@ -157,6 +157,11 @@ function updateSwarm(dt) {
     charging,
   };
 
+  updateSpear(
+    dt,
+    currentWeapon === "spear" && pointer.aiming && !underChute && !charging,
+  );
+
   for (let i = 0; i < particles.length; i++) {
     const p = particles[i];
     p.twinklePhase += SETTINGS.twinkleSpeed * dt;
@@ -201,6 +206,7 @@ function updateSwarm(dt) {
           _target.y = sw.leadY + (_target.y - sw.leadY) * k;
         }
         if (ffBlend > 0.001 && p.mode === "follow") _target.y += ffShift;
+        if (p.spearOn && p.mode === "follow") spearTarget(p, sw, _target);
       }
       tx = _target.x;
       ty = _target.y;

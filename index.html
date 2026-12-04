@@ -52,8 +52,47 @@
           <b>ПКМ</b> держать до полной раскрутки — отпусти, удар<br />
           <b>ПКМ + ЛКМ</b> — удар в 4 раза плотнее<br />
           удар роя пинает и ломает баки и мешки<br />
+          <b>1</b> / <b>2</b> — оружие: сгусток / копьё (квадрат рядом)<br />
           <b>W</b> / ↑ при куполе — взмах<br />
           <b>S</b> / ↓ — спрыгнуть с крыши
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" id="weaponPanel">
+      <div class="bl"></div>
+      <div class="br"></div>
+      <div class="wp-cur" id="weaponCur"></div>
+      <div class="wp-menu">
+        <div class="eyebrow">// weapon</div>
+        <div class="wp-item" data-weapon="blob">
+          <div class="wp-icon">
+            <svg viewBox="0 0 32 32" width="28" height="28">
+              <circle cx="16" cy="16" r="11" fill="rgba(46,230,214,0.12)" stroke="#2ee6d6" stroke-width="1.2" />
+              <g fill="#2ee6d6">
+                <circle cx="16" cy="16" r="2.2" /><circle cx="11" cy="13" r="1.4" /><circle cx="21" cy="12" r="1.4" />
+                <circle cx="12" cy="20" r="1.4" /><circle cx="20" cy="20" r="1.4" /><circle cx="16" cy="9.5" r="1" />
+                <circle cx="16" cy="22.5" r="1" /><circle cx="9" cy="16.5" r="1" /><circle cx="23" cy="16.5" r="1" />
+              </g>
+            </svg>
+          </div>
+          <div class="wp-text">
+            <b>1 · Сгусток</b> (по умолчанию)<br />
+            Рой летит облаком: толкает и ломает. ПКМ — вихрь, отпусти — удар.
+          </div>
+        </div>
+        <div class="wp-item" data-weapon="spear">
+          <div class="wp-icon">
+            <svg viewBox="0 0 32 32" width="28" height="28">
+              <line x1="4" y1="28" x2="22" y2="10" stroke="#2ee6d6" stroke-width="1.6" stroke-linecap="round" />
+              <polygon points="28,4 17,9 23,15" fill="#e9ffff" stroke="#2ee6d6" stroke-width="1" stroke-linejoin="round" />
+              <g fill="#2ee6d6"><circle cx="8" cy="24" r="1.1" /><circle cx="12" cy="20" r="1.1" /><circle cx="16" cy="16" r="1.1" /></g>
+            </svg>
+          </div>
+          <div class="wp-text">
+            <b>2 · Копьё</b><br />
+            ПКМ — малая часть роя вытягивается в копьё. Отпусти — оно пробивает дроны насквозь.
+          </div>
         </div>
       </div>
     </div>
@@ -87,6 +126,7 @@
     <script src="js/animations/vortex.js"></script>
     <script src="js/animations/attack.js"></script>
     <script src="js/animations/attackInertia.js"></script>
+    <script src="js/animations/spear.js"></script>
     <script src="js/animations/propBreak.js"></script>
     <script src="js/animations/droneBreak.js"></script>
 
@@ -102,6 +142,7 @@
 
     <script src="js/input/input.js"></script>
     <script src="js/ui/hud.js"></script>
+    <script src="js/ui/weapons.js"></script>
 
     <script src="js/render/background.js"></script>
     <script src="js/render/buildings.js"></script>

@@ -16,6 +16,8 @@ function mapKey(code, key) {
 }
 
 window.addEventListener("keydown", (e) => {
+  if (e.code === "Digit1" || e.code === "Numpad1") setWeapon("blob");
+  if (e.code === "Digit2" || e.code === "Numpad2") setWeapon("spear");
   const dir = mapKey(e.code, e.key);
   if (!dir) return;
   keys[dir] = true;
@@ -51,7 +53,7 @@ function releaseAim() {
   // удар только после достаточного удержания; иначе вихрь просто затухает
   if (
     dist >= SETTINGS.attackMinDragDistance &&
-    pointer.aimHold >= SETTINGS.vortex.minHold
+    pointer.aimHold >= attackMinHold()
   ) {
     triggerAttack(dx / dist, dy / dist, dist);
   }
