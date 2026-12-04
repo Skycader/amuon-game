@@ -22,6 +22,10 @@ function updateSwarm(dt) {
   updateLandFxPhase(dt, charging, underChute);
   const ffBlend = updateFreefall(dt, underChute, charging);
   const ffShift = freefallTargetShift();
+  const vBlend = updateVortex(
+    dt,
+    pointer.aiming && !underChute && !charging,
+  );
   if (ffBlend > 0.001) freefallParams(_ff);
   const inLandFx = landFx.phase === "burst" || landFx.phase === "spiral";
   const cushionY = (surfaceAtFeet() || { y: GROUND_Y() }).y;
@@ -144,6 +148,9 @@ function updateSwarm(dt) {
         if (dBlend > 0.001) {
           densifyBlendTarget(p, dBlend, _target.stiff, _target);
         }
+        if (vBlend > 0.001 && p.mode === "follow") {
+          vortexTarget(p, sw, vBlend, _target);
+        }
         if (ffBlend > 0.001 && p.mode === "follow") _target.y += ffShift;
       }
       tx = _target.x;
@@ -200,6 +207,9 @@ function updateSwarm(dt) {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
 
+      if (vBlend > 0.001 && p.mode === "follow" && !atk) {
+        vortexRadialHold(p, dt, sw, vBlend);
+      }
       if (atk) {
         attackInertiaWobble(p, dt, tx, ty, _atk.wobble);
       } else if (ffBlend > 0.001 && p.mode === "follow") {

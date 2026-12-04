@@ -83,6 +83,15 @@ const SETTINGS = {
   attackSpreadAngleNarrow: Math.PI / 22,
   attackDistanceMultiplier: 3,
   attackArrowColor: "#ff3ec9",
+  // вихрь при удержании ПКМ
+  vortex: {
+    rampTime: 0.9, // секунд до полной раскрутки
+    decayRate: 6, // скорость гашения при отпускании (1/с)
+    spinMax: 5.5, // рад/с при полной раскрутке
+    twist: 2.4, // закрутка рукавов (рад)
+    stiffMult: 5,
+    launchFracMax: 0.9, // доля роя, вылетающая при полном вихре
+  },
   // инерция частиц после удара: полёт -> болтанка -> медленный возврат
   attackInertia: {
     flightStiff: 0.04, // пружина в полёте (почти нет)

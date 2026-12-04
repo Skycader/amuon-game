@@ -27,7 +27,11 @@ function triggerAttack(nx, ny, dist) {
     if (particles[i].mode === "follow") followers.push(i);
   }
   const n = followers.length;
-  const hitCount = Math.min(n, Math.round(n * SETTINGS.forceHit));
+  // чем сильнее раскручен вихрь, тем больше частиц вылетает
+  const frac =
+    SETTINGS.forceHit +
+    (SETTINGS.vortex.launchFracMax - SETTINGS.forceHit) * vortexBlend;
+  const hitCount = Math.min(n, Math.round(n * frac));
   if (hitCount <= 0) return;
 
   const { impulseMult, spreadAngle } = attackParamsForDrag(dist);
