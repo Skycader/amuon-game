@@ -94,6 +94,64 @@ function spearTarget(p, sw, out) {
   out.stiff += (SETTINGS.stiffness * S.stiffMult - out.stiff) * f;
 }
 
+// поверхность, которую летящая частица пересекла сверху за этот кадр
+function spearSurfaceHit(p) {
+  const list = solidSurfaces();
+  for (let i = 0; i < list.length; i++) {
+    const s = list[i];
+    if (p.x < s.x || p.x > s.x + s.w) continue;
+    if (p.prevY <= s.y && p.y >= s.y) return s;
+  }
+  return null;
+}
+
+// копьё врезалось в землю: все его частицы разлетаются веером
+function spearShatter(hit, surf) {
+  const S = SETTINGS.spear;
+  const hx = hit.x;
+  const hy = surf.y;
+  const dirX = Math.sign(hit.vx) || 1;
+  for (let i = 0; i < particles.length; i++) {
+    const q = particles[i];
+    if (!(q.spearLife > 0)) continue;
+    q.spearLife = 0;
+    q.mode = "follow";
+    // веер вверх от точки удара, с уклоном по ходу копья
+    const th = -Math.PI / 2 + dirX * 0.35 + (Math.random() - 0.5) * 2.4;
+    const sp = S.shatterSpeed * (0.35 + Math.random() * 0.9);
+    q.x = hx + (Math.random() - 0.5) * 14;
+    q.y = hy - 1 - Math.random() * 3;
+    q.prevX = q.x;
+    q.prevY = q.y;
+    q.vx = Math.cos(th) * sp;
+    q.vy = Math.sin(th) * sp;
+    attackInertiaStart(q);
+    q.atkFlightMax = S.shatterFlight * (0.6 + Math.random() * 0.8);
+  }
+  const n = S.shatterSparks;
+  for (let i = 0; i < n; i++) {
+    const th = -Math.PI / 2 + (Math.random() - 0.5) * 2.6;
+    const sp = 200 + Math.random() * 700;
+    const life = 0.3 + Math.random() * 0.5;
+    junk.push({
+      kind: "spark",
+      x: hx + (Math.random() - 0.5) * 20,
+      y: hy - 2,
+      vx: Math.cos(th) * sp,
+      vy: Math.sin(th) * sp,
+      rot: 0,
+      spin: 0,
+      r: 1 + Math.random() * 1.6,
+      rb: 1.2,
+      color: brPick(DRONE_SPARKS),
+      life,
+      fade: life,
+      grounded: false,
+      culled: false,
+    });
+  }
+}
+
 function fireSpear(nx, ny) {
   const S = SETTINGS.spear;
   for (let i = 0; i < spearSet.length; i++) {

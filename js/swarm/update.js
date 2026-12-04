@@ -282,6 +282,13 @@ function updateSwarm(dt) {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
 
+      if (rigid) {
+        const surf = spearSurfaceHit(p);
+        if (surf) {
+          spearShatter(p, surf);
+          continue;
+        }
+      }
       if (p.spearOn && p.mode === "follow") {
         // жёсткая посадка на линию копья: едет с героем, без разброса
         const k = Math.min(1, 28 * dt * spearForm);
