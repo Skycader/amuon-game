@@ -5,6 +5,8 @@ function render() {
   drawBuildings();
   drawGround();
   drawDebris();
+  drawProps();
+  drawJunk();
   drawSwarm();
   drawJumpAim();
   drawPlayer();

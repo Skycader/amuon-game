@@ -1,0 +1,129 @@
+// ---- отрисовка баков, мешков и обломков ----
+const BIN_BODY = ["#1d3a42", "#223f3a", "#2a3a4a"];
+const BAG_BODY = ["#10171b", "#141d22", "#0f1a1e", "#1a2127"];
+
+function drawProps() {
+  for (let i = 0; i < props.length; i++) {
+    const b = props[i];
+    const sx = b.x - camera.x;
+    const sy = b.y - camera.y;
+    if (sx < -60 || sx > W + 60 || sy < -60 || sy > H + 60) continue;
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(b.rot);
+    if (b.type === "bin") drawBin(b);
+    else drawBag(b);
+    ctx.restore();
+  }
+}
+
+function drawBin(b) {
+  const w = b.w;
+  const h = b.h;
+  const top = -h / 2;
+  const inset = w * 0.08;
+  // корпус — чуть сужается книзу
+  ctx.fillStyle = BIN_BODY[b.tone % BIN_BODY.length];
+  ctx.beginPath();
+  ctx.moveTo(-w / 2, top + h * 0.12);
+  ctx.lineTo(w / 2, top + h * 0.12);
+  ctx.lineTo(w / 2 - inset, h / 2);
+  ctx.lineTo(-w / 2 + inset, h / 2);
+  ctx.closePath();
+  ctx.fill();
+  // рёбра
+  ctx.strokeStyle = "rgba(0, 0, 0, 0.35)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let k = 1; k < 4; k++) {
+    const x = -w / 2 + (w * k) / 4;
+    ctx.moveTo(x, top + h * 0.16);
+    ctx.lineTo(x * (1 - inset / w), h / 2 - 1);
+  }
+  ctx.stroke();
+  // контур
+  ctx.strokeStyle = "rgba(46, 230, 214, 0.55)";
+  ctx.beginPath();
+  ctx.moveTo(-w / 2, top + h * 0.12);
+  ctx.lineTo(-w / 2 + inset, h / 2);
+  ctx.lineTo(w / 2 - inset, h / 2);
+  ctx.lineTo(w / 2, top + h * 0.12);
+  ctx.stroke();
+  // крышка
+  ctx.fillStyle = "#2b4f57";
+  ctx.fillRect(-w / 2 - 2, top, w + 4, h * 0.14);
+  ctx.fillStyle = "rgba(46, 230, 214, 0.5)";
+  ctx.fillRect(-w / 2 - 2, top, w + 4, 1.5);
+  // следы повреждений
+  if (b.dmg > 25) {
+    ctx.strokeStyle = "rgba(0, 0, 0, 0.7)";
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.2, top + h * 0.2);
+    ctx.lineTo(w * 0.05, top + h * 0.5);
+    ctx.lineTo(-w * 0.1, top + h * 0.8);
+    ctx.stroke();
+  }
+}
+
+function drawBag(b) {
+  ctx.fillStyle = BAG_BODY[b.tone % BAG_BODY.length];
+  ctx.beginPath();
+  for (let k = 0; k < b.verts.length; k++) {
+    const v = b.verts[k];
+    if (k === 0) ctx.moveTo(v.x, v.y);
+    else ctx.lineTo(v.x, v.y);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = "rgba(150, 165, 170, 0.4)";
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  // блик плёнки
+  ctx.strokeStyle = "rgba(200, 215, 220, 0.22)";
+  ctx.beginPath();
+  ctx.arc(-b.r * 0.12, -b.r * 0.1, b.r * 0.55, Math.PI * 1.1, Math.PI * 1.6);
+  ctx.stroke();
+  // узел сверху
+  ctx.fillStyle = BAG_BODY[b.tone % BAG_BODY.length];
+  ctx.beginPath();
+  ctx.moveTo(-b.r * 0.2, -b.r * 0.85);
+  ctx.lineTo(0, -b.r * 1.25);
+  ctx.lineTo(b.r * 0.22, -b.r * 0.85);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+}
+
+function drawJunk() {
+  let lastAlpha = 1;
+  for (let i = 0; i < junk.length; i++) {
+    const p = junk[i];
+    const sx = p.x - camera.x;
+    const sy = p.y - camera.y;
+    if (sx < -30 || sx > W + 30 || sy < -30 || sy > H + 30) continue;
+
+    // плавное испарение: в последние fade секунд падает прозрачность
+    const a = p.life < p.fade ? Math.max(0, p.life / p.fade) : 1;
+    if (a !== lastAlpha) {
+      ctx.globalAlpha = a;
+      lastAlpha = a;
+    }
+    ctx.fillStyle = p.color;
+    if (p.kind === "tri") {
+      const c = Math.cos(p.rot);
+      const s = Math.sin(p.rot);
+      const q = p.pts;
+      ctx.beginPath();
+      ctx.moveTo(sx + c * q[0] - s * q[1], sy + s * q[0] + c * q[1]);
+      ctx.lineTo(sx + c * q[2] - s * q[3], sy + s * q[2] + c * q[3]);
+      ctx.lineTo(sx + c * q[4] - s * q[5], sy + s * q[4] + c * q[5]);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.arc(sx, sy, p.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
+}
