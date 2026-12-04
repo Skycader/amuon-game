@@ -8,6 +8,8 @@ let vortexBlend = 0; // сглаженный вес вихря
 let vortexAngle = 0; // общий угол вращения
 let vortexSpinNow = 0; // текущая угловая скорость
 
+let vortexDir = 1; // сглаженное направление вращения -1..1
+let vortexDirWant = 1;
 let sprintRamp = 0; // 0..1 прогресс вихря при Shift
 let sprintVortexBlend = 0; // сглаженный вес спринт-вихря
 
@@ -30,8 +32,21 @@ function updateVortex(dt, active, sprintActive) {
   }
   vortexBlend = smootherstep(vortexRamp);
   // вращение нарастает вместе с формой, чуть отставая — «раскручивается»
+  // направление вращения: на спринте — туда, куда бежит игрок
+  // (вправо — по часовой, влево — против); иначе по часовой
+  if (sprintActive && !active) {
+    const inp = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+    if (inp !== 0) vortexDirWant = inp;
+    else if (Math.abs(player.vx) > 20) vortexDirWant = Math.sign(player.vx);
+  } else {
+    vortexDirWant = 1;
+  }
+  // плавный разворот через ноль — вращение тормозит и раскручивается обратно
+  vortexDir += (vortexDirWant - vortexDir) * (1 - Math.exp(-9 * dt));
   const targetSpin =
-    v.spinMax * Math.sqrt(Math.max(vortexBlend, sprintVortexBlend));
+    v.spinMax *
+    Math.sqrt(Math.max(vortexBlend, sprintVortexBlend)) *
+    vortexDir;
   vortexSpinNow += (targetSpin - vortexSpinNow) * (1 - Math.exp(-6 * dt));
   vortexAngle += vortexSpinNow * dt;
   return vortexBlend;
@@ -58,7 +73,8 @@ function vortexTarget(p, sw, vb, out) {
   // радиус не меняется: тот же, что у обычного облака
   const rr = sw.r * p.radiusFrac;
   // спираль: внутренние чуть опережают внешних
-  const ang = p.angle + vortexAngle - (1 - depth) * v.twist * vb;
+  const ang =
+    p.angle + vortexAngle - (1 - depth) * v.twist * vb * Math.sign(vortexDir || 1);
   const vx = sw.leadX + Math.cos(ang) * rr + p.jitterX;
   const vy = sw.leadY + Math.sin(ang) * rr + p.jitterY;
   out.x += (vx - out.x) * vb;
