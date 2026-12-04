@@ -26,7 +26,12 @@ function updateSwarm(dt) {
   updateLandFxPhase(dt, charging, underChute);
   const ffBlend = updateFreefall(dt, underChute, charging);
   const ffShift = freefallTargetShift();
-  if (pointer.aiming) pointer.aimHold += dt;
+  if (pointer.aiming) {
+    pointer.aimHold += dt;
+    // центр вихря и начало стрелки едут за героем (иначе рой остаётся на месте)
+    pointer.aimAnchorX = bodyX;
+    pointer.aimAnchorY = bodyY;
+  }
   const sprintOn = keys.sprint && !underChute && !charging;
   const vBlend = updateVortex(
     dt,
@@ -45,11 +50,8 @@ function updateSwarm(dt) {
   _lastPX = player.x;
   _lastPY = player.y;
   // с первого кадра Shift: перенос сохраняет относительные смещения, рывка нет
-  const carryK = pointer.aiming
-    ? 0
-    : sprintOn
-      ? 1
-      : Math.min(1, sprintVortexBlend * 3);
+  const carryK =
+    sprintOn || pointer.aiming ? 1 : Math.min(1, sprintVortexBlend * 3);
   if (ffBlend > 0.001) freefallParams(_ff);
   const inLandFx = landFx.phase === "burst" || landFx.phase === "spiral";
   const cushionY = (surfaceAtFeet() || { y: GROUND_Y() }).y;
