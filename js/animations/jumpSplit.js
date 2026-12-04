@@ -11,6 +11,7 @@ function splitSwarmOnJump(charge, jx, jy) {
   for (let i = 0; i < n; i++) {
     const p = particles[i];
     p.mode = "follow";
+    p.catching = false;
     // cling никогда не оставляем на земле
     if (p.role !== "cling") stayPool.push(i);
   }
@@ -26,6 +27,11 @@ function splitSwarmOnJump(charge, jx, jy) {
   for (let i = 0; i < stayCount; i++) {
     const p = particles[stayPool[i]];
     p.mode = "ground";
+    p.groundT = 0;
+    p.holdFor =
+      SETTINGS.slingGroundHold + Math.random() * SETTINGS.slingHoldJitter;
+    p.catching = false;
+    p.catchT = 0;
     const a = p.angle;
     p.homeX = feet.x + Math.cos(a) * groundR * p.radiusFrac + p.jitterX;
     p.homeY = feet.y + Math.sin(a) * groundR * p.radiusFrac * 0.55 + p.jitterY;

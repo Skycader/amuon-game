@@ -18,8 +18,16 @@ function beginLandBurst(impact) {
   const feet = feetPos();
   for (let i = 0; i < particles.length; i++) {
     const p = particles[i];
-    p.mode = "follow";
     p.chuteAnchored = false;
+    // ещё лежали на земле: не взрываем, а плавно подтягиваем к герою
+    if (p.mode === "ground") {
+      p.mode = "follow";
+      p.catching = true;
+      p.catchT = 0;
+      continue;
+    }
+    p.mode = "follow";
+    p.catching = false;
     // удар: разлёт от ног наружу и вверх
     const dx = p.x - feet.x;
     const side =

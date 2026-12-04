@@ -13,5 +13,6 @@ function recallSwarm() {
       p.vy += (dy / d) * 200 + player.vy * 0.3;
     }
     p.mode = "follow";
+    p.catching = false;
   }
 }

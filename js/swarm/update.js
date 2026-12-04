@@ -1,5 +1,6 @@
 // ---- обновление роя: выбирает анимацию-цель и интегрирует физику ----
 const _target = { x: 0, y: 0, stiff: 0 };
+const _catch = { stiffMult: 1, dampMult: 1, refVx: 0, refVy: 0 };
 
 function updateSwarm(dt) {
   const charging = pointer.down && player.onGround && jumpCharge > 0.01;
@@ -111,6 +112,10 @@ function updateSwarm(dt) {
 
     let tx, ty, stiff;
 
+    if (p.mode === "ground" && !underChute && !inLandFx) {
+      slingGroundTick(p, dt);
+    }
+
     if (p.mode === "ground" && !underChute) {
       tx = p.homeX;
       ty = p.homeY;
@@ -122,7 +127,7 @@ function updateSwarm(dt) {
 
       if (underChute) {
         parachuteTarget(p, a, sw, _target);
-      } else if (landFx.phase === "burst") {
+      } else if (landFx.phase === "burst" && !p.catching) {
         // цели не нужны — разлёт в ветке физики ниже
         _target.x = p.x;
         _target.y = p.y;
@@ -142,7 +147,7 @@ function updateSwarm(dt) {
 
     if (underChute) {
       parachuteStep(p, tx, ty);
-    } else if (landFx.phase === "burst") {
+    } else if (landFx.phase === "burst" && !p.catching) {
       landBurstStep(p, dt, sw);
     } else {
       if (catchK > 0 && p.mode !== "ground" && !inLandFx) {
@@ -150,10 +155,19 @@ function updateSwarm(dt) {
         p.vy += (player.vy - p.vy) * catchK;
       }
 
-      const damp =
+      let damp =
         landFx.phase === "spiral" ? SETTINGS.damping * 1.15 : SETTINGS.damping;
-      const fx = (tx - p.x) * stiff * p.agility - p.vx * damp;
-      const fy = (ty - p.y) * stiff * p.agility - p.vy * damp;
+      let refVx = 0,
+        refVy = 0;
+      if (p.catching && p.mode === "follow") {
+        slingCatchParams(p, dt, _catch);
+        stiff *= _catch.stiffMult;
+        damp *= _catch.dampMult;
+        refVx = _catch.refVx;
+        refVy = _catch.refVy;
+      }
+      const fx = (tx - p.x) * stiff * p.agility - (p.vx - refVx) * damp;
+      const fy = (ty - p.y) * stiff * p.agility - (p.vy - refVy) * damp;
 
       p.vx += fx * dt;
       p.vy += fy * dt;
