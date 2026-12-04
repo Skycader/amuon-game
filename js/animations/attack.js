@@ -56,5 +56,6 @@ function triggerAttack(nx, ny, dist) {
       (0.7 + Math.random() * 0.6);
     p.vx += rx * mag;
     p.vy += ry * mag;
+    attackInertiaStart(p);
   }
 }

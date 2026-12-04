@@ -83,6 +83,20 @@ const SETTINGS = {
   attackSpreadAngleNarrow: Math.PI / 22,
   attackDistanceMultiplier: 3,
   attackArrowColor: "#ff3ec9",
+  // инерция частиц после удара: полёт -> болтанка -> медленный возврат
+  attackInertia: {
+    flightStiff: 0.04, // пружина в полёте (почти нет)
+    flightDamp: 0.9, // слабое торможение — летят по инерции
+    flightMin: 0.3, // мин. время полёта, с
+    flightMax: 1.0, // макс. время полёта, с
+    coastSpeed: 260, // ниже этой скорости энергия «кончилась»
+    driftStiff: 0.1, // пружина в фазе болтанки
+    driftDamp: 0.45,
+    driftHold: 0.5, // сколько болтаются перед возвратом, с
+    returnTime: 2.6, // время плавного возврата, с
+    wobble: 1400, // амплитуда покачивания
+    wobbleFreq: 5.5,
+  },
 
   character: {
     speed: 280,

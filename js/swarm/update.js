@@ -1,6 +1,7 @@
 // ---- обновление роя: выбирает анимацию-цель и интегрирует физику ----
 const _target = { x: 0, y: 0, stiff: 0 };
 const _catch = { stiffMult: 1, dampMult: 1, refK: 0, refVx: 0, refVy: 0 };
+const _atk = { stiffMult: 1, dampMult: 1, wobble: 0 };
 const _ff = { stiffMult: 1, dampMult: 1, refK: 0 };
 
 function updateSwarm(dt) {
@@ -155,7 +156,11 @@ function updateSwarm(dt) {
     } else if (landFx.phase === "burst" && !p.catching) {
       landBurstStep(p, dt, sw);
     } else {
-      if (catchK > 0 && p.mode !== "ground" && !inLandFx) {
+      const atk =
+        p.mode === "follow" &&
+        !inLandFx &&
+        attackInertiaParams(p, dt, _atk);
+      if (catchK > 0 && p.mode !== "ground" && !inLandFx && !atk) {
         p.vx += (player.vx - p.vx) * catchK;
         p.vy += (player.vy - p.vy) * catchK;
       }
@@ -169,7 +174,10 @@ function updateSwarm(dt) {
         damp *= _catch.dampMult;
         refK = _catch.refK;
       }
-      if (ffBlend > 0.001 && p.mode === "follow") {
+      if (atk) {
+        stiff *= _atk.stiffMult;
+        damp *= _atk.dampMult;
+      } else if (ffBlend > 0.001 && p.mode === "follow") {
         stiff *= _ff.stiffMult;
         damp *= _ff.dampMult;
         refK = Math.max(refK, _ff.refK);
@@ -192,7 +200,9 @@ function updateSwarm(dt) {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
 
-      if (ffBlend > 0.001 && p.mode === "follow") {
+      if (atk) {
+        attackInertiaWobble(p, dt, tx, ty, _atk.wobble);
+      } else if (ffBlend > 0.001 && p.mode === "follow") {
         freefallLagClamp(p, dt, tx, ty);
       }
       if (landFx.phase === "spiral" && p.mode !== "ground") {
