@@ -50,8 +50,10 @@ function updateSwarm(dt) {
   _lastPX = player.x;
   _lastPY = player.y;
   // с первого кадра Shift: перенос сохраняет относительные смещения, рывка нет
-  const carryK =
-    sprintOn || pointer.aiming ? 1 : Math.min(1, sprintVortexBlend * 3);
+  const carryK = sprintOn ? 1 : Math.min(1, sprintVortexBlend * 3);
+  // ПКМ: центр вихря едет с героем — сдвигаем только позицию, скорости
+  // (орбитальное вращение) не трогаем, иначе вихрь превращается в дёрганье
+  const aimShift = pointer.aiming && carryK < 0.001;
   if (ffBlend > 0.001) freefallParams(_ff);
   const inLandFx = landFx.phase === "burst" || landFx.phase === "spiral";
   const cushionY = (surfaceAtFeet() || { y: GROUND_Y() }).y;
@@ -249,6 +251,10 @@ function updateSwarm(dt) {
         p.x += pdx - player.vx * dt * carryK;
         p.y += pdy - player.vy * dt * carryK;
         refK = Math.max(refK, carryK);
+      }
+      if (aimShift && p.mode === "follow" && !atk) {
+        p.x += pdx;
+        p.y += pdy;
       }
       const refVx = player.vx * refK;
       const refVy = player.vy * refK;
