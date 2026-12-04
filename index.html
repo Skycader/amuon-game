@@ -285,23 +285,16 @@
           agilityMax: 1.5,
           densifyCatchUp: 14,
 
-          // падение: у тела → в последний момент подушка → удар → спираль
+          // жёсткое приземление: разлёт частиц → спираль обратно в сферу
           landCushion: {
-            fastFallVy: 520, // ниже — без амортизации
-            braceReach: 70, // px до поверхности: только тут тянемся вниз
-            softDrag: 2.4,
-            braceStretch: 0.95,
-            fallClingScale: 0.38, // плотно к телу пока летим
-            burstMinImpact: 480,
+            burstMinImpact: 480, // ниже — мягкая посадка без разлёта
             burstTime: 0.4,
             spiralTime: 1.3,
             burstSpeed: 620,
           },
 
-          // прыжок: не-cling чуть отстают и мягко догоняют (без залипания на земле)
-          slingStayAtFullCharge: 0.55,
-          slingTrailSoft: 0.7,
-          slingTrailDecay: 2.8,
+          // прыжок-рогатка: при полном заряде 90% на земле, 10% с героем
+          slingStayAtFullCharge: 0.9,
 
           // доли роя в ОДНОМ облаке (не отдельные кольца)
           clingFrac: 0.14,
@@ -421,7 +414,7 @@
         let densifyBlend = 0; // 0..1 плавное втягивание в тело на спринте
         let jellyT = 0; // 0 = нет, (0..1] = прогресс взмаха
         let pulseWasDown = false;
-        let landFx = { phase: "idle", t: 0, impact: 0 }; // idle|brace|burst|spiral
+        let landFx = { phase: "idle", t: 0, impact: 0 }; // idle|burst|spiral
 
         const pointer = {
           screenX: 0,
@@ -702,13 +695,11 @@
           const footY = player.y + player.h;
           const surfaces = solidSurfaces();
           let best = null;
-          let bestDist = Infinity;
+          let bestDist = 10;
           for (let i = 0; i < surfaces.length; i++) {
             const s = surfaces[i];
             if (footX < s.x + 2 || footX > s.x + s.w - 2) continue;
-            // поверхность под ногами (или чуть выше при стоянии)
-            if (s.y < footY - 12) continue;
-            const d = s.y - footY;
+            const d = Math.abs(footY - s.y);
             if (d < bestDist) {
               bestDist = d;
               best = s;
@@ -863,26 +854,53 @@
           player.facing = dx >= 0 ? 1 : -1;
         }
 
-        // при прыжке: все остаются follow; не-cling чуть отстают и мягко догоняют
+        // при прыжке: orbit остаются на земле; cling (~10%) всегда с героем вплотную
         function splitSwarmOnJump(charge, jx, jy) {
-          const trail = SETTINGS.slingStayAtFullCharge * charge;
+          const stayFrac = SETTINGS.slingStayAtFullCharge * charge;
           const n = particles.length;
+          const feet = feetPos();
+          const groundR = SETTINGS.idleRadius * SETTINGS.chargeRadiusMin * 1.4;
+
+          const stayPool = [];
           for (let i = 0; i < n; i++) {
             const p = particles[i];
             p.mode = "follow";
-            if (p.role === "cling") {
-              const boost = 40 + Math.random() * 60;
-              p.vx += jx * boost;
-              p.vy += jy * boost;
-              p.trailSoft = 0;
-            } else {
-              // лёгкий толчок назад + частичный уход с героем → шлейф без залипания
-              const back = (70 + 140 * trail) * (0.55 + Math.random() * 0.7);
-              const withJump = (50 + 120 * (1 - trail)) * (0.5 + Math.random() * 0.6);
-              p.vx += -jx * back + jx * withJump;
-              p.vy += -jy * back + jy * withJump;
-              p.trailSoft = SETTINGS.slingTrailSoft * (0.55 + 0.45 * trail);
-            }
+            // cling никогда не оставляем на земле
+            if (p.role !== "cling") stayPool.push(i);
+          }
+
+          let stayCount = Math.min(
+            stayPool.length,
+            Math.round(n * stayFrac),
+          );
+          for (let i = 0; i < stayCount; i++) {
+            const j = i + Math.floor(Math.random() * (stayPool.length - i));
+            const tmp = stayPool[i];
+            stayPool[i] = stayPool[j];
+            stayPool[j] = tmp;
+          }
+
+          for (let i = 0; i < stayCount; i++) {
+            const p = particles[stayPool[i]];
+            p.mode = "ground";
+            const a = p.angle;
+            p.homeX = feet.x + Math.cos(a) * groundR * p.radiusFrac + p.jitterX;
+            p.homeY =
+              feet.y + Math.sin(a) * groundR * p.radiusFrac * 0.55 + p.jitterY;
+            const kick = 90 + Math.random() * 140;
+            p.vx -= jx * kick;
+            p.vy -= jy * kick;
+          }
+
+          for (let i = 0; i < n; i++) {
+            const p = particles[i];
+            if (p.mode !== "follow") continue;
+            const boost =
+              p.role === "cling"
+                ? 40 + Math.random() * 60
+                : 180 + Math.random() * 260 * charge;
+            p.vx += jx * boost;
+            p.vy += jy * boost;
           }
         }
 
@@ -895,10 +913,9 @@
               const dx = cx - p.x;
               const dy = cy - p.y;
               const d = Math.hypot(dx, dy) || 1;
-              // мягкий старт — без резкого импульса
-              p.vx += (dx / d) * 70 + player.vx * 0.2;
-              p.vy += (dy / d) * 70 + player.vy * 0.2;
-              p.trailSoft = Math.max(p.trailSoft || 0, 0.55);
+              // сразу трогаются с пола, без паузы и без резкого телепорта
+              p.vx += (dx / d) * 200 + player.vx * 0.3;
+              p.vy += (dy / d) * 200 + player.vy * 0.3;
             }
             p.mode = "follow";
           }
@@ -906,7 +923,7 @@
 
         function beginLandBurst(impact) {
           const lc = SETTINGS.landCushion;
-          // мягкое приземление — сразу кучкой обратно в сферу
+          // мягкое приземление — просто обратно в сферу
           if (impact < lc.burstMinImpact) {
             recallSwarm();
             landFx.phase = "idle";
@@ -927,7 +944,7 @@
             const p = particles[i];
             p.mode = "follow";
             p.chuteAnchored = false;
-            // удар: разлёт от ног наружу и вверх, как от удара о подушку
+            // удар: разлёт от ног наружу и вверх
             const dx = p.x - feet.x;
             const side =
               Math.abs(dx) < 4
@@ -1194,42 +1211,15 @@
             }
           }
 
-          // амортизация только в последний миг быстрого падения
-          const lc = SETTINGS.landCushion;
-          if (
-            !player.onGround &&
-            !chuteIntent &&
-            player.vy > lc.fastFallVy &&
-            landFx.phase !== "burst" &&
-            landFx.phase !== "spiral"
-          ) {
-            const surfY = (surfaceAtFeet() || { y: GROUND_Y() }).y;
-            const dist = surfY - (player.y + player.h);
-            if (dist >= 0 && dist < lc.braceReach) {
-              landFx.phase = "brace";
-              const prox = 1 - dist / lc.braceReach;
-              const prox2 = prox * prox;
-              player.vy *= Math.exp(-lc.softDrag * prox2 * dt);
-            } else if (landFx.phase === "brace") {
-              landFx.phase = "idle";
-            }
-          } else if (
-            !player.onGround &&
-            landFx.phase === "brace" &&
-            (chuteIntent || player.vy < lc.fastFallVy * 0.7)
-          ) {
-            landFx.phase = "idle";
-          }
-
           player.x += player.vx * dt;
           player.x = Math.max(8, Math.min(WORLD_W - player.w - 8, player.x));
 
           // вертикаль + коллизии с платформами
           const prevY = player.y;
           const airborneBefore = !player.onGround;
+          let landedImpact = 0;
           player.y += player.vy * dt;
           player.onGround = false;
-          let landedImpact = 0;
 
           const surfaces = solidSurfaces();
           for (const s of surfaces) {
@@ -1280,7 +1270,7 @@
             player.onGround = true;
           }
 
-          // приземление — удар о подушку из частиц, потом спираль в сферу
+          // приземление — разлёт при сильном ударе, потом спираль в сферу
           if (player.onGround && (airborneBefore || wasAirborne)) {
             beginLandBurst(landedImpact);
             wasAirborne = false;
@@ -1378,20 +1368,12 @@
         }
 
         function updateSwarm(dt) {
+          const charging = pointer.down && player.onGround && jumpCharge > 0.01;
+          const densifyHeld = keys.sprint;
           const chute = SETTINGS.parachute;
-          const lc = SETTINGS.landCushion;
           const chuteIntent = !player.onGround && pointer.down;
           // купол только пока ЛКМ зажат — иначе морф назад к якорю на земле
           const underChute = chuteIntent;
-          // Shift = тот же рой, что ЛКМ на земле (сжатие у ног), без утрамбовки в тело
-          const chargeAmt = player.onGround
-            ? pointer.down
-              ? jumpCharge
-              : keys.sprint
-                ? 0.9
-                : 0
-            : 0;
-          const charging = chargeAmt > 0.01;
           const gatherU = Math.min(
             1,
             chuteTimer / Math.max(0.001, chute.formTime),
@@ -1404,20 +1386,18 @@
           const bodyY = player.y + player.h * 0.35;
           const headY = player.y + 4;
           const speed = Math.hypot(player.vx, player.vy);
+          const lc = SETTINGS.landCushion;
 
-          // парашют / заряд отменяют подушку приземления
+          // парашют / заряд прерывают эффект приземления
           if (
             (underChute || charging) &&
-            (landFx.phase === "brace" ||
-              landFx.phase === "burst" ||
-              landFx.phase === "spiral")
+            (landFx.phase === "burst" || landFx.phase === "spiral")
           ) {
             landFx.phase = "idle";
             landFx.t = 0;
             landFx.impact = 0;
           }
-
-          // фазы приземления: burst → spiral → idle
+          // фазы: burst → spiral → idle
           if (landFx.phase === "burst" || landFx.phase === "spiral") {
             landFx.t += dt;
             if (landFx.phase === "burst" && landFx.t >= lc.burstTime) {
@@ -1429,38 +1409,9 @@
               landFx.impact = 0;
             }
           }
-          const cushionY = (surfaceAtFeet() || { y: GROUND_Y() }).y;
-          const distToSurf = cushionY - (player.y + player.h);
-          const fastFall = !player.onGround && player.vy > lc.fastFallVy;
-          const nearImpact =
-            distToSurf >= 0 && distToSurf < lc.braceReach;
-          const bracing =
-            !underChute &&
-            !charging &&
-            landFx.phase !== "burst" &&
-            landFx.phase !== "spiral" &&
-            fastFall &&
-            nearImpact;
-          // падение без подушки — рой жмётся к телу
-          const fallCling =
-            !underChute &&
-            !charging &&
-            !player.onGround &&
-            player.vy > 60 &&
-            !bracing &&
-            landFx.phase !== "burst" &&
-            landFx.phase !== "spiral";
-          if (bracing) landFx.phase = "brace";
-          else if (landFx.phase === "brace" && !bracing) landFx.phase = "idle";
           const inLandFx =
             landFx.phase === "burst" || landFx.phase === "spiral";
-          // насколько сильно тянемся вниз в последний миг (0..1)
-          const braceProx = bracing
-            ? (() => {
-                const u = 1 - Math.max(0, distToSurf) / lc.braceReach;
-                return u * u * (3 - 2 * u);
-              })()
-            : 0;
+          const cushionY = (surfaceAtFeet() || { y: GROUND_Y() }).y;
 
           if (!chuteIntent) {
             for (let i = 0; i < particles.length; i++) {
@@ -1468,42 +1419,33 @@
             }
           }
 
-          // старый densify-в-тело выключаем (на Shift был слишком плотный)
+          // плавный blend 0→1: цели едут из облака в тело, без рывка
+          const densifyWant = densifyHeld && !underChute ? 1 : 0;
+          const densifyRate = densifyWant
+            ? SETTINGS.densifyInSpeed
+            : SETTINGS.densifyOutSpeed;
           densifyBlend +=
-            (0 - densifyBlend) * (1 - Math.exp(-SETTINGS.densifyOutSpeed * dt));
+            (densifyWant - densifyBlend) *
+            (1 - Math.exp(-densifyRate * dt));
           const dBlend = densifyBlend;
           const densify = dBlend > 0.02;
 
           let targetScale = 1;
           if (charging) {
-            targetScale = 1 - (1 - SETTINGS.chargeRadiusMin) * chargeAmt;
+            targetScale = 1 - (1 - SETTINGS.chargeRadiusMin) * jumpCharge;
           } else if (underChute) {
             targetScale = chute.canopyRadius / SETTINGS.idleRadius;
-          } else if (bracing) {
-            // из плотного у тела → быстрый размах подушки у земли
-            targetScale =
-              lc.fallClingScale * (1 - braceProx) +
-              (1.2 + lc.braceStretch * 0.4) * braceProx;
-          } else if (fallCling) {
-            targetScale = lc.fallClingScale;
-          } else if (landFx.phase === "burst") {
-            targetScale = 1.55 + landFx.impact * 0.55;
-          } else if (landFx.phase === "spiral") {
-            const su = Math.min(1, landFx.t / Math.max(0.05, lc.spiralTime));
-            targetScale = 1.4 * (1 - su) + 1 * su;
+          }
+          if (densify && !underChute) {
+            targetScale *=
+              1 - (1 - SETTINGS.holdRadiusFactor) * dBlend;
           }
 
           const radiusLerp = underChute
             ? 20
             : densify
               ? SETTINGS.densifyRadiusLerp
-              : bracing
-                ? 28
-                : fallCling
-                  ? 14
-                  : inLandFx
-                    ? 10
-                    : SETTINGS.radiusLerpSpeed;
+              : SETTINGS.radiusLerpSpeed;
           const radiusFactor = 1 - Math.exp(-radiusLerp * dt);
           currentRadiusScale +=
             (targetScale - currentRadiusScale) * radiusFactor;
@@ -1512,19 +1454,11 @@
             ? chute.spinSpeed * gatherT * (0.35 + 0.65 * (1 - gatherT))
             : charging || densify
               ? SETTINGS.holdRotationSpeed
-              : landFx.phase === "spiral"
-                ? SETTINGS.idleRotationSpeed * 3.2
-                : fallCling || bracing
-                  ? SETTINGS.idleRotationSpeed * 0.55
-                  : SETTINGS.idleRotationSpeed;
+              : SETTINGS.idleRotationSpeed;
           diskAngleOffset += rotSpeed * dt;
 
           const cohesionTarget =
-            densify || charging || underChute || fallCling || bracing || inLandFx
-              ? 1
-              : speed > 420
-                ? 0.28
-                : 1;
+            densify || charging || underChute ? 1 : speed > 420 ? 0.28 : 1;
           const cohesionRate =
             cohesionTarget < cohesion
               ? SETTINGS.cohesionFallSpeed
@@ -1550,38 +1484,24 @@
             leadY = bodyY;
           }
 
-          const runCatch = player.onGround && Math.abs(player.vx) > 35;
           const catchK = underChute
             ? Math.min(1, 10 * dt)
-            : charging || runCatch
-              ? Math.min(1, (keys.sprint ? 12 : 8) * dt)
-              : densify
-                ? Math.min(1, SETTINGS.densifyCatchUp * dBlend * dt)
-                : 0;
+            : densify
+              ? Math.min(1, SETTINGS.densifyCatchUp * dBlend * dt)
+              : 0;
 
           for (let i = 0; i < particles.length; i++) {
             const p = particles[i];
             p.twinklePhase += SETTINGS.twinkleSpeed * dt;
-            if (p.trailSoft > 0.001) {
-              p.trailSoft *= Math.exp(-SETTINGS.slingTrailDecay * dt);
-              if (p.trailSoft < 0.001) p.trailSoft = 0;
-            }
 
             let tx, ty, stiff;
 
-            if (
-              p.mode === "ground" &&
-              !underChute &&
-              !bracing &&
-              !inLandFx
-            ) {
+            if (p.mode === "ground" && !underChute) {
               tx = p.homeX;
               ty = p.homeY;
               stiff = SETTINGS.stiffness * 0.55;
             } else {
-              if ((underChute || bracing || inLandFx) && p.mode === "ground") {
-                p.mode = "follow";
-              }
+              if (underChute && p.mode === "ground") p.mode = "follow";
 
               const a = p.angle + diskAngleOffset * rotationDirection(p);
 
@@ -1689,9 +1609,9 @@
                   1,
                   landFx.t / Math.max(0.05, lc.spiralTime),
                 );
-                const ease =
-                  su * su * su * (su * (su * 6 - 15) + 10);
-                const spin = a + ease * Math.PI * 2.4 * (1.1 - p.radiusFrac * 0.4);
+                const ease = su * su * su * (su * (su * 6 - 15) + 10);
+                const spin =
+                  a + ease * Math.PI * 2.4 * (1.1 - p.radiusFrac * 0.4);
                 const startR =
                   r * (1.35 + landFx.impact * 0.9) * (0.55 + p.radiusFrac);
                 const endR = r * p.radiusFrac;
@@ -1703,39 +1623,8 @@
                   rise +
                   Math.sin(spin) * rr * (0.35 + 0.65 * ease) +
                   p.jitterY * (1 - ease) * 0.4;
-                // чуть выше к концу — сфера вокруг торса
                 ty += (bodyY - rise) * ease * 0.15;
                 stiff = SETTINGS.stiffness * (1.2 + 3.5 * ease);
-              } else if (bracing) {
-                // последний миг: из плотного у тела резко в подушку у земли
-                const formX =
-                  bodyX + Math.cos(a) * r * p.radiusFrac + p.jitterX * 0.35;
-                const formY =
-                  bodyY + Math.sin(a) * r * p.radiusFrac + p.jitterY * 0.35;
-                const padSpread = SETTINGS.idleRadius * (1.05 + braceProx * 0.9);
-                const padX =
-                  feet.x +
-                  Math.cos(a) * padSpread * p.radiusFrac * 1.05 +
-                  p.jitterX * 0.45;
-                const padY =
-                  cushionY -
-                  3 -
-                  Math.abs(Math.sin(a)) * 5 * (1 - braceProx) -
-                  p.radiusFrac * 6 * (1 - braceProx);
-                const roleBias =
-                  p.role === "cling" ? 1.1 : p.role === "escort" ? 1 : 0.9;
-                const s = Math.min(1, braceProx * lc.braceStretch * roleBias);
-                tx = formX + (padX - formX) * s;
-                ty = formY + (padY - formY) * s;
-                stiff = SETTINGS.stiffness * (2.4 + 4.5 * s);
-              } else if (fallCling) {
-                // падение: очень плотно к телу, без вытягивания вниз
-                const clingR = r * (0.55 + p.radiusFrac * 0.45);
-                tx = bodyX + Math.cos(a) * clingR + p.jitterX * 0.2;
-                ty = bodyY + Math.sin(a) * clingR * 0.85 + p.jitterY * 0.2;
-                stiff =
-                  SETTINGS.stiffness *
-                  (p.role === "cling" ? 5.5 : p.role === "escort" ? 4.2 : 3.4);
               } else {
                 // обычная форма облака
                 const formX =
@@ -1811,7 +1700,7 @@
               p.vx = p._chuteVx != null ? p._chuteVx : player.vx;
               p.vy = p._chuteVy != null ? p._chuteVy : player.vy;
             } else if (landFx.phase === "burst") {
-              // удар о подушку: свободный разлёт + лёгкая гравитация
+              // удар: свободный разлёт + лёгкая гравитация
               p.vy += 1100 * dt;
               p.vx *= Math.exp(-1.4 * dt);
               p.vy *= Math.exp(-0.55 * dt);
@@ -1825,48 +1714,24 @@
               p.prevY = p.y;
               p.x += p.vx * dt;
               p.y += p.vy * dt;
-              // не проваливаться глубоко под поверхность
+              // не проваливаться под поверхность
               if (p.y > cushionY - 2) {
                 p.y = cushionY - 2 - Math.random() * 4;
                 p.vy *= -0.35;
                 p.vx *= 0.85;
               }
             } else {
-              if (
-                catchK > 0 &&
-                p.mode !== "ground" &&
-                !inLandFx &&
-                !bracing &&
-                !fallCling
-              ) {
+              if (catchK > 0 && p.mode !== "ground" && !inLandFx) {
                 p.vx += (player.vx - p.vx) * catchK;
                 p.vy += (player.vy - p.vy) * catchK;
               }
 
-              // в падении мягко подтягиваемся к телу (без жёсткого снапа)
-              if (fallCling && p.mode !== "ground" && !(p.trailSoft > 0.2)) {
-                const sk = Math.min(1, 4.5 * dt);
-                p.x += (tx - p.x) * sk;
-                p.y += (ty - p.y) * sk;
-                p.vx += (player.vx - p.vx) * Math.min(1, 5 * dt);
-                p.vy += (player.vy - p.vy) * Math.min(1, 5 * dt);
-              }
-              if (bracing && p.mode !== "ground") {
-                const sk = Math.min(1, (5 + 10 * braceProx) * dt);
-                p.x += (tx - p.x) * sk;
-                p.y += (ty - p.y) * sk;
-              }
-
-              const trail = p.trailSoft || 0;
-              const useStiff = stiff * (1 - 0.72 * trail);
               const damp =
                 landFx.phase === "spiral"
                   ? SETTINGS.damping * 1.15
-                  : SETTINGS.damping * (1 + 0.45 * trail);
-              const fx =
-                (tx - p.x) * useStiff * p.agility - p.vx * damp;
-              const fy =
-                (ty - p.y) * useStiff * p.agility - p.vy * damp;
+                  : SETTINGS.damping;
+              const fx = (tx - p.x) * stiff * p.agility - p.vx * damp;
+              const fy = (ty - p.y) * stiff * p.agility - p.vy * damp;
 
               p.vx += fx * dt;
               p.vy += fy * dt;
@@ -1881,7 +1746,7 @@
               p.x += p.vx * dt;
               p.y += p.vy * dt;
 
-              // спираль: мягко подтягиваем к орбите, чтобы красиво сомкнулась сфера
+              // спираль: подтягиваем к орбите, чтобы сомкнулась сфера
               if (landFx.phase === "spiral" && p.mode !== "ground") {
                 const su = Math.min(
                   1,
@@ -1894,19 +1759,6 @@
 
               if (dBlend > 0.35 && p.mode !== "ground") {
                 const sk = Math.min(1, 8 * dBlend * dt);
-                p.x += (tx - p.x) * sk;
-                p.y += (ty - p.y) * sk;
-              }
-
-              // бег/спринт: мягко догоняют цели, сильнее если отстали сзади
-              if (runCatch && p.mode !== "ground" && !inLandFx) {
-                const face =
-                  Math.abs(player.vx) > 20
-                    ? Math.sign(player.vx)
-                    : player.facing;
-                const behind = (tx - p.x) * face; // >0 цель впереди частицы
-                const rate = (keys.sprint ? 9 : 6) * (behind > 0 ? 1.35 : 0.75);
-                const sk = Math.min(1, rate * dt);
                 p.x += (tx - p.x) * sk;
                 p.y += (ty - p.y) * sk;
               }
