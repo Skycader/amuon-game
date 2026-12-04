@@ -1,5 +1,5 @@
 function drawJumpAim() {
-  if (!(pointer.down && player.onGround && jumpCharge > 0.02)) return;
+  if (!(keys.jump && player.onGround && jumpCharge > 0.02)) return;
 
   const ang = player.aimAngle;
   const power =

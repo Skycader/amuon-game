@@ -7,7 +7,7 @@ function updatePlayer(dt) {
   if (keys.right) ix += 1;
   // facing задаёт курсор; A/D только двигают
 
-  const jumpHeld = pointer.down; // ЛКМ = прыжок / парашют
+  const jumpHeld = keys.jump; // SPACE = прыжок / парашют
 
   updateRunMovement(dt, ix);
   updateJump(dt, jumpHeld);

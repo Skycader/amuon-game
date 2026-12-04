@@ -13,7 +13,12 @@ function updateVortex(dt, active) {
   if (active) {
     vortexRamp = Math.min(1, vortexRamp + dt / v.rampTime);
   } else {
-    vortexRamp = Math.max(0, vortexRamp - dt * v.decayRate);
+    // отпустили рано — спокойно расходимся; после удара — быстро
+    const calm = pointer.aimHold < v.minHold;
+    vortexRamp = Math.max(
+      0,
+      vortexRamp - dt * (calm ? v.calmDecayRate : v.decayRate),
+    );
   }
   vortexBlend = smootherstep(vortexRamp);
   // вращение нарастает вместе с формой, чуть отставая — «раскручивается»
@@ -21,6 +26,21 @@ function updateVortex(dt, active) {
   vortexSpinNow += (targetSpin - vortexSpinNow) * (1 - Math.exp(-6 * dt));
   vortexAngle += vortexSpinNow * dt;
   return vortexBlend;
+}
+
+// вес сжатия 0..1 для частицы: у каждой свой порог, поэтому сжимаются
+// хаотично, волнами (часть -> вторая -> третья), а не все разом
+function denseWeight(p, blend) {
+  const s = SETTINGS;
+  if (p.denseTh === undefined) {
+    const wave = Math.floor(Math.random() * s.denseWaves);
+    const slot = s.denseWaveSpan / s.denseWaves;
+    p.denseTh = wave * slot + Math.random() * slot * 0.9;
+  }
+  const u = (blend - p.denseTh) / s.denseWaveRamp;
+  if (u <= 0) return 0;
+  if (u >= 1) return 1;
+  return smootherstep(u);
 }
 
 // подмешивает вихревую цель к текущей (idle) цели out
@@ -45,7 +65,8 @@ function vortexRadialHold(p, dt, sw, vb) {
   const dy = p.y - sw.leadY;
   const d = Math.hypot(dx, dy);
   if (d < 1) return;
-  const want = sw.r * p.radiusFrac + Math.hypot(p.jitterX, p.jitterY) * 0.5;
+  const dk = 1 - (1 - SETTINGS.denseRadiusFactor) * (p.denseW || 0);
+  const want = (sw.r * p.radiusFrac + Math.hypot(p.jitterX, p.jitterY) * 0.5) * dk;
   const k = Math.min(1, 14 * dt) * vb;
   const nx = dx / d;
   const ny = dy / d;

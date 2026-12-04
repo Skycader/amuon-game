@@ -5,11 +5,12 @@ const _atk = { stiffMult: 1, dampMult: 1, wobble: 0 };
 const _ff = { stiffMult: 1, dampMult: 1, refK: 0 };
 
 function updateSwarm(dt) {
-  const charging = pointer.down && player.onGround && jumpCharge > 0.01;
+  const charging = keys.jump && player.onGround && jumpCharge > 0.01;
+  // Shift — втягивание в силуэт; ЛКМ — плотная сфера (см. denseBlend)
   const densifyHeld = keys.sprint;
   const chute = SETTINGS.parachute;
-  const chuteIntent = !player.onGround && pointer.down;
-  // купол только пока ЛКМ зажат — иначе морф назад к якорю на земле
+  const chuteIntent = !player.onGround && keys.jump;
+  // купол только пока SPACE зажат — иначе морф назад к якорю на земле
   const underChute = chuteIntent;
   const gatherU = Math.min(1, chuteTimer / Math.max(0.001, chute.formTime));
   // smootherstep: без рывка на входе/выходе дуги
@@ -22,6 +23,7 @@ function updateSwarm(dt) {
   updateLandFxPhase(dt, charging, underChute);
   const ffBlend = updateFreefall(dt, underChute, charging);
   const ffShift = freefallTargetShift();
+  if (pointer.aiming) pointer.aimHold += dt;
   const vBlend = updateVortex(
     dt,
     pointer.aiming && !underChute && !charging,
@@ -45,6 +47,14 @@ function updateSwarm(dt) {
   const dBlend = densifyBlend;
   const densify = dBlend > 0.02;
 
+  const denseWant = pointer.down && !underChute ? 1 : 0;
+  // линейный прогресс: волны сжатия растянуты по времени равномерно
+  const denseStep =
+    dt / (denseWant ? SETTINGS.denseInTime : SETTINGS.denseOutTime);
+  denseBlend = denseWant
+    ? Math.min(1, denseBlend + denseStep)
+    : Math.max(0, denseBlend - denseStep);
+
   let targetScale = 1;
   if (charging) {
     targetScale = 1 - (1 - SETTINGS.chargeRadiusMin) * jumpCharge;
@@ -54,6 +64,8 @@ function updateSwarm(dt) {
   if (densify && !underChute) {
     targetScale *= 1 - (1 - SETTINGS.holdRadiusFactor) * dBlend;
   }
+
+  // плотная сфера (ЛКМ) применяется к каждой частице отдельно — см. denseWeight
 
   const radiusLerp = underChute
     ? 20
@@ -151,6 +163,13 @@ function updateSwarm(dt) {
         if (vBlend > 0.001 && p.mode === "follow") {
           vortexTarget(p, sw, vBlend, _target);
         }
+        // ЛКМ: хаотичное сжатие сферы волнами (у каждой частицы свой порог)
+        p.denseW = denseWeight(p, denseBlend);
+        if (p.denseW > 0.001 && p.mode === "follow" && !underChute) {
+          const k = 1 - (1 - SETTINGS.denseRadiusFactor) * p.denseW;
+          _target.x = sw.leadX + (_target.x - sw.leadX) * k;
+          _target.y = sw.leadY + (_target.y - sw.leadY) * k;
+        }
         if (ffBlend > 0.001 && p.mode === "follow") _target.y += ffShift;
       }
       tx = _target.x;
@@ -181,6 +200,9 @@ function updateSwarm(dt) {
         damp *= _catch.dampMult;
         refK = _catch.refK;
       }
+      const dw = p.denseW || 0;
+      const denseOn = dw > 0.001 && p.mode === "follow" && !atk;
+      if (denseOn) stiff *= 1 + (SETTINGS.denseStiffMult - 1) * dw;
       if (atk) {
         stiff *= _atk.stiffMult;
         damp *= _atk.dampMult;
@@ -207,6 +229,11 @@ function updateSwarm(dt) {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
 
+      if (denseOn && dw > 0.05) {
+        const sk = Math.min(1, SETTINGS.denseSnap * dw * dt);
+        p.x += (tx - p.x) * sk;
+        p.y += (ty - p.y) * sk;
+      }
       if (vBlend > 0.001 && p.mode === "follow" && !atk) {
         vortexRadialHold(p, dt, sw, vBlend);
       }

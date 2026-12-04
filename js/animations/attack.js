@@ -9,13 +9,17 @@ function attackParamsForDrag(dist) {
           Math.min(1, (dist - SETTINGS.attackMinDragDistance) / span),
         )
       : 1;
+  // ЛКМ (уплотнение) при ударе: конус сужается -> поток плотнее в 3-5 раз
+  const dense = 1 + (SETTINGS.vortex.denseSpreadDiv - 1) * denseBlend;
   return {
     impulseMult:
       SETTINGS.attackMinImpulseMult +
       (SETTINGS.attackMaxImpulseMult - SETTINGS.attackMinImpulseMult) * t,
     spreadAngle:
-      SETTINGS.attackSpreadAngleWide +
-      (SETTINGS.attackSpreadAngleNarrow - SETTINGS.attackSpreadAngleWide) * t,
+      (SETTINGS.attackSpreadAngleWide +
+        (SETTINGS.attackSpreadAngleNarrow - SETTINGS.attackSpreadAngleWide) *
+          t) /
+      dense,
   };
 }
 
@@ -28,9 +32,11 @@ function triggerAttack(nx, ny, dist) {
   }
   const n = followers.length;
   // чем сильнее раскручен вихрь, тем больше частиц вылетает
-  const frac =
+  const baseFrac =
     SETTINGS.forceHit +
     (SETTINGS.vortex.launchFracMax - SETTINGS.forceHit) * vortexBlend;
+  const frac =
+    baseFrac + (SETTINGS.vortex.denseLaunchFrac - baseFrac) * denseBlend;
   const hitCount = Math.min(n, Math.round(n * frac));
   if (hitCount <= 0) return;
 

@@ -27,8 +27,11 @@ function drawAimArrow() {
   ctx.shadowColor = SETTINGS.attackArrowColor;
   ctx.shadowBlur = 14;
   ctx.lineWidth = 2;
+  // тусклая, пока удержание < minHold (удар ещё не «заряжен»)
+  const ready = pointer.aimHold >= SETTINGS.vortex.minHold;
   ctx.globalAlpha =
-    0.4 + 0.5 * Math.min(dist / SETTINGS.attackMinDragDistance, 1);
+    (0.4 + 0.5 * Math.min(dist / SETTINGS.attackMinDragDistance, 1)) *
+    (ready ? 1 : 0.35);
 
   ctx.beginPath();
   ctx.moveTo(sx0, sy0);

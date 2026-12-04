@@ -16,6 +16,7 @@ let chuteOpen = 0; // 0..1 визуал/физика
 let chuteTimer = 0; // сек удержания ЛКМ в падении
 let parachuting = false;
 let densifyBlend = 0; // 0..1 плавное втягивание в тело на спринте
+let denseBlend = 0; // 0..1 ЛКМ: плотная сфера (радиус / 3)
 let jellyT = 0; // 0 = нет, (0..1] = прогресс взмаха
 let pulseWasDown = false;
 let landFx = { phase: "idle", t: 0, impact: 0 }; // idle|burst|spiral
@@ -23,8 +24,9 @@ let landFx = { phase: "idle", t: 0, impact: 0 }; // idle|burst|spiral
 const pointer = {
   screenX: 0,
   screenY: 0,
-  down: false, // ЛКМ
-  aiming: false, // ПКМ
+  down: false, // ЛКМ — уплотнение роя
+  aiming: false, // ПКМ — вихрь / удар
+  aimHold: 0, // сек удержания ПКМ
   aimAnchorX: 0,
   aimAnchorY: 0,
 };

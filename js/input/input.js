@@ -3,13 +3,15 @@ function mapKey(code, key) {
   if (code === "KeyA" || code === "ArrowLeft") return "left";
   if (code === "KeyD" || code === "ArrowRight") return "right";
   if (code === "KeyS" || code === "ArrowDown") return "down";
-  if (code === "Space") return "pulse";
+  if (code === "Space") return "jump"; // прыжок / парашют
+  if (code === "KeyW" || code === "ArrowUp") return "pulse"; // взмах купола
   if (code === "ShiftLeft" || code === "ShiftRight") return "sprint";
   const k = (key || "").toLowerCase();
   if (k === "a" || k === "ф") return "left";
   if (k === "d" || k === "в") return "right";
   if (k === "s" || k === "ы") return "down";
-  if (k === " ") return "pulse";
+  if (k === "w" || k === "ц") return "pulse";
+  if (k === " ") return "jump";
   return null;
 }
 
@@ -17,13 +19,13 @@ window.addEventListener("keydown", (e) => {
   const dir = mapKey(e.code, e.key);
   if (!dir) return;
   keys[dir] = true;
-  if (dir === "down" || dir === "pulse") e.preventDefault();
+  if (dir === "down" || dir === "pulse" || dir === "jump") e.preventDefault();
 });
 window.addEventListener("keyup", (e) => {
   const dir = mapKey(e.code, e.key);
   if (!dir) return;
   keys[dir] = false;
-  if (dir === "down" || dir === "pulse") e.preventDefault();
+  if (dir === "down" || dir === "pulse" || dir === "jump") e.preventDefault();
 });
 window.addEventListener("blur", () => {
   keys.left =
@@ -37,34 +39,65 @@ window.addEventListener("blur", () => {
   pointer.aiming = false;
 });
 
+// отпускание ПКМ: удар (если держали достаточно) и выход из режима прицела
+function releaseAim() {
+  if (!pointer.aiming) return;
+  pointer.aiming = false;
+  const mx = pointer.screenX + camera.x;
+  const my = pointer.screenY + camera.y;
+  const dx = mx - pointer.aimAnchorX;
+  const dy = my - pointer.aimAnchorY;
+  const dist = Math.hypot(dx, dy);
+  // удар только после достаточного удержания; иначе вихрь просто затухает
+  if (
+    dist >= SETTINGS.attackMinDragDistance &&
+    pointer.aimHold >= SETTINGS.vortex.minHold
+  ) {
+    triggerAttack(dx / dist, dy / dist, dist);
+  }
+}
+
+// страховка от потерянного mouseup (например, при ЛКМ+ПКМ). Работает только
+// спустя 0.2 с после нажатия, чтобы случайное событие сразу после mousedown
+// не сбрасывало прицел.
+function syncButtons(e) {
+  if (typeof e.buttons !== "number") return;
+  if (pointer.aiming && pointer.aimHold > 0.2 && !(e.buttons & 2)) {
+    releaseAim();
+  }
+  if (pointer.down && !(e.buttons & 1)) pointer.down = false;
+}
+
 window.addEventListener("mousemove", (e) => {
   pointer.screenX = e.clientX;
   pointer.screenY = e.clientY;
+  syncButtons(e);
 });
 window.addEventListener("mousedown", (e) => {
+  pointer.screenX = e.clientX;
+  pointer.screenY = e.clientY;
   if (e.button === 0) {
     pointer.down = true;
   } else if (e.button === 2) {
     pointer.aiming = true;
+    pointer.aimHold = 0;
     pointer.aimAnchorX = player.x + player.w / 2;
     pointer.aimAnchorY = player.y + player.h * 0.35;
   }
 });
 window.addEventListener("mouseup", (e) => {
+  pointer.screenX = e.clientX;
+  pointer.screenY = e.clientY;
   if (e.button === 0) {
     pointer.down = false;
   } else if (e.button === 2) {
-    if (pointer.aiming) {
-      const mx = pointer.screenX + camera.x;
-      const my = pointer.screenY + camera.y;
-      const dx = mx - pointer.aimAnchorX;
-      const dy = my - pointer.aimAnchorY;
-      const dist = Math.hypot(dx, dy);
-      if (dist >= SETTINGS.attackMinDragDistance) {
-        triggerAttack(dx / dist, dy / dist, dist);
-      }
-    }
-    pointer.aiming = false;
+    releaseAim();
   }
 });
+// pointerup приходит надёжнее, когда зажаты несколько кнопок
+window.addEventListener("pointerup", (e) => {
+  if (e.button === 2) releaseAim();
+  if (e.button === 0) pointer.down = false;
+});
+
 window.addEventListener("contextmenu", (e) => e.preventDefault());
