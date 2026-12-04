@@ -7,9 +7,9 @@ function resolvePlayerCollisions(dt) {
   player.y += player.vy * dt;
   player.onGround = false;
 
-  const surfaces = solidSurfaces();
+  const surfaces = walkSurfaces();
   for (const s of surfaces) {
-    // во время dropThrough игнорируем крыши
+    // во время dropThrough игнорируем крыши (и баки)
     if (dropThrough > 0 && s.kind !== "ground") continue;
 
     const wasAbove = prevY + player.h <= s.y + 2;
@@ -22,6 +22,15 @@ function resolvePlayerCollisions(dt) {
 
     if (wasAbove && nowOverlaps) {
       const impact = player.vy;
+
+      // быстрое падение на бак — разбиваем в хлам, игрок пролетает дальше
+      if (s.prop) {
+        if (impact >= SETTINGS.props.bin.stompSpeed) {
+          stompBin(s.prop, impact);
+          player.vy *= SETTINGS.props.bin.stompKeep;
+          continue;
+        }
+      }
       landedImpact = Math.max(landedImpact, impact);
 
       if (impact >= SETTINGS.surfaceBreak.landSpeedMin) {

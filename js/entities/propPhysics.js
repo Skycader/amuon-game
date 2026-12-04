@@ -7,13 +7,21 @@ function updateProps(dt) {
   propParticleHits();
   for (let i = props.length - 1; i >= 0; i--) {
     const b = props[i];
+    if (b.type === "wreck") {
+      // смятый бак живёт ограниченное время и плавно испаряется
+      b.life -= dt;
+      if (b.life <= 0) {
+        props.splice(i, 1);
+        continue;
+      }
+      advanceCrush(b, dt);
+    }
     if (b.asleep) continue;
     const sp = Math.hypot(b.vx, b.vy) + Math.abs(b.spin) * b.r;
     const n = Math.min(6, Math.max(1, Math.ceil((sp * dt) / 10)));
     const h = dt / n;
     for (let s = 0; s < n; s++) stepProp(b, h, surfaces);
-    if (b.dmg >= SETTINGS.props[b.type].hp) {
-      props.splice(i, 1);
+    if (b.type !== "wreck" && b.dmg >= SETTINGS.props[b.type].hp) {
       shatterProp(b);
     }
   }

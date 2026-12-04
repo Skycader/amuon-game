@@ -1,3 +1,13 @@
+function playerStandsOn(b) {
+  if (player.vy < -50) return false;
+  const lid = b.y - b.h / 2;
+  const cx = player.x + player.w / 2;
+  return (
+    Math.abs(cx - b.x) <= b.w / 2 + 6 &&
+    Math.abs(player.y + player.h - lid) < 14
+  );
+}
+
 // удары частиц роя по предметам: импульс + урон
 function propParticleHits() {
   const P = SETTINGS.props;
@@ -5,6 +15,8 @@ function propParticleHits() {
     const b = props[bi];
     if (Math.abs(b.x - player.x) > 3600) continue;
     const c = P[b.type];
+    // бак, на котором стоит игрок, рой не трогает (иначе выбьет опору)
+    if (b.type === "bin" && playerStandsOn(b)) continue;
     const cs = Math.cos(b.rot);
     const sn = Math.sin(b.rot);
     const reach = b.r + 6;
@@ -16,7 +28,7 @@ function propParticleHits() {
       const dy = p.y - b.y;
       if (dy > reach || dy < -reach) continue;
       let inside;
-      if (b.type === "bin") {
+      if (b.type === "bin" || b.type === "wreck") {
         const lx = cs * dx + sn * dy;
         const ly = -sn * dx + cs * dy;
         inside =

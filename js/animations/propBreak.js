@@ -33,6 +33,15 @@ function brInt(range) {
 // скорость обломка в мировой точке: скорость тела + вращение + разлёт от удара
 function brVelocity(b, wx, wy, power) {
   const J = SETTINGS.props.junk;
+  if (b.smash) {
+    // раздавлен сверху: в стороны от центра, чуть вверх
+    const side = wx === b.x ? (Math.random() < 0.5 ? -1 : 1) : Math.sign(wx - b.x);
+    const m = SETTINGS.props.bin.stompSide * (0.25 + Math.random() * 0.85) * power;
+    return {
+      vx: side * m,
+      vy: -(80 + Math.random() * 420) * power,
+    };
+  }
   const bx = b.vx - b.spin * (wy - b.y);
   const by = b.vy + b.spin * (wx - b.x);
   const ox = b.hitN > 0 ? b.hitX : b.x;
@@ -119,6 +128,105 @@ function brEmitTri(b, A, B, C, color) {
   );
 }
 
+// Бак не исчезает: остаётся твёрдым телом в props (type "wreck"), которое
+// можно пинать. Его вершины за ~0,3 с переходят от целого корпуса к смятому
+// контуру: зазубренный перекошенный верх, вмятины, корпус раздаётся вширь.
+function bendIntoWreck(b) {
+  const J = SETTINGS.props.junk;
+  const W = SETTINGS.props.wreck;
+  const w = b.w;
+  const h = b.h;
+  const hf = h * brRange(0.28, 0.4);
+  const top = h / 2 - hf;
+  const sx = brRange(1.08, 1.25);
+  const hw = (w / 2) * sx;
+  b.from = [
+    [-w / 2, -h / 2],
+    [-w / 6, -h / 2],
+    [w / 6, -h / 2],
+    [w / 2, -h / 2],
+    [w / 2, 0],
+    [w / 2, h / 2],
+    [w / 6, h / 2],
+    [-w / 6, h / 2],
+    [-w / 2, h / 2],
+    [-w / 2, 0],
+  ];
+  // вмятина: одна из верхних точек уходит глубоко вниз
+  const dent = (Math.random() * 4) | 0;
+  const topY = (k) =>
+    top + hf * (k === dent ? brRange(0.55, 0.85) : brRange(0, 0.4));
+  b.to = [
+    [-hw, topY(0)],
+    [-w * brRange(0.1, 0.26), topY(1)],
+    [w * brRange(0.1, 0.26), topY(2)],
+    [hw, topY(3)],
+    [hw * brRange(1.0, 1.08), top + hf * brRange(0.6, 0.85)],
+    [hw, h / 2],
+    [w / 6, h / 2],
+    [-w / 6, h / 2],
+    [-hw, h / 2],
+    [-hw * brRange(1.0, 1.08), top + hf * brRange(0.6, 0.85)],
+  ];
+  b.verts = b.from.map((p) => ({ x: p[0], y: p[1] }));
+  b.type = "wreck";
+  b.crush = 0;
+  b.e = W.restitution;
+  b.dmg = 0;
+  b.life = J.life;
+  b.fade = J.fadeTail;
+  b.asleep = false;
+  b.sleepT = 0;
+  if (b.smash) {
+    // раздавлен сверху — гасим скорость, груда оседает на месте
+    b.vx *= 0.3;
+    b.vy = 0;
+    b.spin *= 0.3;
+  }
+}
+
+// сминание: интерполяция вершин; по завершении — пересчёт центра масс
+function advanceCrush(b, dt) {
+  if (b.crush >= 1) return;
+  b.crush = Math.min(1, b.crush + dt / SETTINGS.props.wreck.crushTime);
+  const u = 1 - b.crush;
+  const e = 1 - u * u * u; // быстрый старт, мягкое оседание
+  for (let k = 0; k < b.verts.length; k++) {
+    const a = b.from[k];
+    const t = b.to[k];
+    b.verts[k].x = a[0] + (t[0] - a[0]) * e;
+    b.verts[k].y = a[1] + (t[1] - a[1]) * e;
+  }
+  if (b.crush < 1) return;
+
+  let minX = 1e9;
+  let maxX = -1e9;
+  let minY = 1e9;
+  let maxY = -1e9;
+  for (const v of b.verts) {
+    minX = Math.min(minX, v.x);
+    maxX = Math.max(maxX, v.x);
+    minY = Math.min(minY, v.y);
+    maxY = Math.max(maxY, v.y);
+  }
+  const cx = (minX + maxX) / 2;
+  const cy = (minY + maxY) / 2;
+  for (const v of b.verts) {
+    v.x -= cx;
+    v.y -= cy;
+  }
+  const c = Math.cos(b.rot);
+  const s = Math.sin(b.rot);
+  b.x += c * cx - s * cy;
+  b.y += s * cx + c * cy;
+  b.w = maxX - minX;
+  b.h = maxY - minY;
+  b.r = Math.hypot(b.w, b.h) / 2;
+  b.rg2 = (b.w * b.w + b.h * b.h) / 12;
+  b.asleep = false;
+  b.sleepT = 0;
+}
+
 function shatterBin(b) {
   const cfg = SETTINGS.props.bin;
   const cols = brInt(cfg.cols);
@@ -192,9 +300,29 @@ function shatterBag(b) {
   }
 }
 
+// игрок прыгнул на бак сверху: бак в хлам, мусор летит влево и вправо
+function stompBin(b, impact) {
+  b.smash = true;
+  b.hitN = 1;
+  b.hitX = player.x + player.w / 2;
+  b.hitY = b.y - b.h / 2;
+  shatterBin(b);
+  bendIntoWreck(b);
+  trimJunk();
+  player.landFlash = Math.max(player.landFlash, 0.3);
+  spawnSurfaceChunks("ground", b.hitX, b.hitY, 0.6, 0, -1, "land");
+}
+
+// бак остаётся в props смятым телом, мешок исчезает (рвётся в клочья)
 function shatterProp(b) {
-  if (b.type === "bin") shatterBin(b);
-  else shatterBag(b);
+  if (b.type === "bin") {
+    shatterBin(b);
+    bendIntoWreck(b);
+  } else {
+    const i = props.indexOf(b);
+    if (i >= 0) props.splice(i, 1);
+    shatterBag(b);
+  }
   trimJunk();
 }
 

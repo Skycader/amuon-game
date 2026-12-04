@@ -42,10 +42,35 @@ function solidSurfaces() {
   return list;
 }
 
+// крышки баков: на них можно встать (только на целые и неподвижные)
+function binTopSurfaces() {
+  const list = [];
+  for (let i = 0; i < props.length; i++) {
+    const b = props[i];
+    if (b.type !== "bin" || !b.asleep) continue;
+    const tilt = Math.abs(Math.atan2(Math.sin(b.rot), Math.cos(b.rot)));
+    if (tilt > 0.3) continue; // лежит на боку — не опора
+    list.push({
+      x: b.x - b.w / 2 - 2,
+      y: b.y - b.h / 2,
+      w: b.w + 4,
+      h: 10,
+      kind: "bin",
+      prop: b,
+    });
+  }
+  return list;
+}
+
+// всё, по чему ходит игрок
+function walkSurfaces() {
+  return solidSurfaces().concat(binTopSurfaces());
+}
+
 function surfaceAtFeet() {
   const footX = player.x + player.w * 0.5;
   const footY = player.y + player.h;
-  const surfaces = solidSurfaces();
+  const surfaces = walkSurfaces();
   let best = null;
   let bestDist = 10;
   for (let i = 0; i < surfaces.length; i++) {

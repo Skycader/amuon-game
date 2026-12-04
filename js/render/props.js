@@ -9,9 +9,14 @@ function drawProps() {
     const sy = b.y - camera.y;
     if (sx < -60 || sx > W + 60 || sy < -60 || sy > H + 60) continue;
     ctx.save();
+    // смятый бак плавно испаряется в конце жизни
+    if (b.type === "wreck" && b.life < b.fade) {
+      ctx.globalAlpha = Math.max(0, b.life / b.fade);
+    }
     ctx.translate(sx, sy);
     ctx.rotate(b.rot);
     if (b.type === "bin") drawBin(b);
+    else if (b.type === "wreck") drawWreck(b);
     else drawBag(b);
     ctx.restore();
   }
@@ -91,6 +96,46 @@ function drawBag(b) {
   ctx.lineTo(b.r * 0.22, -b.r * 0.85);
   ctx.closePath();
   ctx.fill();
+  ctx.stroke();
+}
+
+// смятый бак: рисуем по реальным вершинам тела (они же в физике)
+function drawWreck(b) {
+  const v = b.verts;
+  const n = v.length;
+  const path = () => {
+    ctx.beginPath();
+    ctx.moveTo(v[0].x, v[0].y);
+    for (let k = 1; k < n; k++) ctx.lineTo(v[k].x, v[k].y);
+    ctx.closePath();
+  };
+  path();
+  ctx.fillStyle = BIN_BODY[b.tone % BIN_BODY.length];
+  ctx.fill();
+  // складки смятия — хорды между вершинами
+  ctx.strokeStyle = "rgba(0, 0, 0, 0.55)";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  const pairs = [
+    [0, 5],
+    [3, 8],
+    [1, 6],
+    [2, 7],
+    [9, 4],
+  ];
+  for (let k = 0; k < pairs.length; k++) {
+    ctx.moveTo(v[pairs[k][0]].x, v[pairs[k][0]].y);
+    ctx.lineTo(v[pairs[k][1]].x, v[pairs[k][1]].y);
+  }
+  ctx.stroke();
+  // блик на рваной кромке
+  ctx.strokeStyle = "rgba(46, 230, 214, 0.55)";
+  ctx.beginPath();
+  ctx.moveTo(v[0].x, v[0].y);
+  for (let k = 1; k <= 3; k++) ctx.lineTo(v[k].x, v[k].y);
+  ctx.stroke();
+  path();
+  ctx.strokeStyle = "rgba(0, 0, 0, 0.6)";
   ctx.stroke();
 }
 
