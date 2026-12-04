@@ -5,6 +5,19 @@
 // возвращает true, если частица только что перешла из ground в погоню
 function slingGroundTick(p, dt) {
   p.groundT += dt;
+  // герой падает быстро — не ждём таймер, рой стартует волной,
+  // чтобы разогнаться и подставиться под ноги до удара
+  if (
+    !p.fallTriggered &&
+    !player.onGround &&
+    player.vy > SETTINGS.freefall.minFallSpeed
+  ) {
+    p.fallTriggered = true;
+    p.holdFor = Math.min(
+      p.holdFor,
+      p.groundT + Math.random() * SETTINGS.slingHoldJitter,
+    );
+  }
   if (p.groundT < p.holdFor) return false;
   p.mode = "follow";
   p.catching = true;
@@ -20,6 +33,7 @@ function slingCatchParams(p, dt, out) {
   out.stiffMult = 1 + (SETTINGS.slingCatchStiffMult - 1) * ramp;
   out.dampMult = 1 + (SETTINGS.slingCatchDampMult - 1) * ramp;
   // демпфируем скорость относительно героя — иначе частицы отстают
+  out.refK = ramp;
   out.refVx = player.vx * ramp;
   out.refVy = player.vy * ramp;
   // догнали и облако сомкнулось — обычное поведение

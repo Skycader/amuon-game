@@ -1,6 +1,7 @@
 // ---- обновление роя: выбирает анимацию-цель и интегрирует физику ----
 const _target = { x: 0, y: 0, stiff: 0 };
-const _catch = { stiffMult: 1, dampMult: 1, refVx: 0, refVy: 0 };
+const _catch = { stiffMult: 1, dampMult: 1, refK: 0, refVx: 0, refVy: 0 };
+const _ff = { stiffMult: 1, dampMult: 1, refK: 0 };
 
 function updateSwarm(dt) {
   const charging = pointer.down && player.onGround && jumpCharge > 0.01;
@@ -18,6 +19,9 @@ function updateSwarm(dt) {
   const speed = Math.hypot(player.vx, player.vy);
 
   updateLandFxPhase(dt, charging, underChute);
+  const ffBlend = updateFreefall(dt, underChute, charging);
+  const ffShift = freefallTargetShift();
+  if (ffBlend > 0.001) freefallParams(_ff);
   const inLandFx = landFx.phase === "burst" || landFx.phase === "spiral";
   const cushionY = (surfaceAtFeet() || { y: GROUND_Y() }).y;
 
@@ -139,6 +143,7 @@ function updateSwarm(dt) {
         if (dBlend > 0.001) {
           densifyBlendTarget(p, dBlend, _target.stiff, _target);
         }
+        if (ffBlend > 0.001 && p.mode === "follow") _target.y += ffShift;
       }
       tx = _target.x;
       ty = _target.y;
@@ -157,15 +162,20 @@ function updateSwarm(dt) {
 
       let damp =
         landFx.phase === "spiral" ? SETTINGS.damping * 1.15 : SETTINGS.damping;
-      let refVx = 0,
-        refVy = 0;
+      let refK = 0;
       if (p.catching && p.mode === "follow") {
         slingCatchParams(p, dt, _catch);
         stiff *= _catch.stiffMult;
         damp *= _catch.dampMult;
-        refVx = _catch.refVx;
-        refVy = _catch.refVy;
+        refK = _catch.refK;
       }
+      if (ffBlend > 0.001 && p.mode === "follow") {
+        stiff *= _ff.stiffMult;
+        damp *= _ff.dampMult;
+        refK = Math.max(refK, _ff.refK);
+      }
+      const refVx = player.vx * refK;
+      const refVy = player.vy * refK;
       const fx = (tx - p.x) * stiff * p.agility - (p.vx - refVx) * damp;
       const fy = (ty - p.y) * stiff * p.agility - (p.vy - refVy) * damp;
 
@@ -182,6 +192,9 @@ function updateSwarm(dt) {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
 
+      if (ffBlend > 0.001 && p.mode === "follow") {
+        freefallLagClamp(p, dt, tx, ty);
+      }
       if (landFx.phase === "spiral" && p.mode !== "ground") {
         landSpiralPull(p, dt, tx, ty);
       }

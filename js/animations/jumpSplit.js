@@ -31,6 +31,7 @@ function splitSwarmOnJump(charge, jx, jy) {
     p.holdFor =
       SETTINGS.slingGroundHold + Math.random() * SETTINGS.slingHoldJitter;
     p.catching = false;
+    p.fallTriggered = false;
     p.catchT = 0;
     const a = p.angle;
     p.homeX = feet.x + Math.cos(a) * groundR * p.radiusFrac + p.jitterX;
