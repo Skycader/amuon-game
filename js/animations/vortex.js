@@ -33,9 +33,8 @@ function updateVortex(dt, active) {
 function denseWeight(p, blend) {
   const s = SETTINGS;
   if (p.denseTh === undefined) {
-    const wave = Math.floor(Math.random() * s.denseWaves);
-    const slot = s.denseWaveSpan / s.denseWaves;
-    p.denseTh = wave * slot + Math.random() * slot * 0.9;
+    // равномерно случайный порог: без «ступеней», все успевают к концу
+    p.denseTh = Math.random() * (1 - s.denseWaveRamp);
   }
   const u = (blend - p.denseTh) / s.denseWaveRamp;
   if (u <= 0) return 0;
