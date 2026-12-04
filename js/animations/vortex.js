@@ -8,8 +8,16 @@ let vortexBlend = 0; // сглаженный вес вихря
 let vortexAngle = 0; // общий угол вращения
 let vortexSpinNow = 0; // текущая угловая скорость
 
-function updateVortex(dt, active) {
+let sprintRamp = 0; // 0..1 прогресс вихря при Shift
+let sprintVortexBlend = 0; // сглаженный вес спринт-вихря
+
+function updateVortex(dt, active, sprintActive) {
   const v = SETTINGS.vortex;
+  // Shift: тот же вихрь, но вокруг героя и без удара
+  sprintRamp = sprintActive
+    ? Math.min(1, sprintRamp + dt / v.rampTime)
+    : Math.max(0, sprintRamp - dt * v.sprintDecayRate);
+  sprintVortexBlend = smootherstep(sprintRamp);
   if (active) {
     vortexRamp = Math.min(1, vortexRamp + dt / v.rampTime);
   } else {
@@ -22,7 +30,8 @@ function updateVortex(dt, active) {
   }
   vortexBlend = smootherstep(vortexRamp);
   // вращение нарастает вместе с формой, чуть отставая — «раскручивается»
-  const targetSpin = v.spinMax * Math.sqrt(vortexBlend);
+  const targetSpin =
+    v.spinMax * Math.sqrt(Math.max(vortexBlend, sprintVortexBlend));
   vortexSpinNow += (targetSpin - vortexSpinNow) * (1 - Math.exp(-6 * dt));
   vortexAngle += vortexSpinNow * dt;
   return vortexBlend;

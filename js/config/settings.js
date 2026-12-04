@@ -94,6 +94,7 @@ const SETTINGS = {
   vortex: {
     rampTime: 0.9, // секунд до полной раскрутки
     decayRate: 6, // скорость гашения после удара (1/с)
+    sprintDecayRate: 3, // гашение вихря при отпускании Shift (1/с)
     calmDecayRate: 1.1, // спокойное затухание, если ПКМ отпущен раньше minHold
     // готовность удара = время полной раскрутки вихря (rampTime)
     get minHold() {

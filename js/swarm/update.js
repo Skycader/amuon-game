@@ -3,11 +3,14 @@ const _target = { x: 0, y: 0, stiff: 0 };
 const _catch = { stiffMult: 1, dampMult: 1, refK: 0, refVx: 0, refVy: 0 };
 const _atk = { stiffMult: 1, dampMult: 1, wobble: 0 };
 const _ff = { stiffMult: 1, dampMult: 1, refK: 0 };
+let _lastPX = null;
+let _lastPY = null;
 
 function updateSwarm(dt) {
   const charging = keys.jump && player.onGround && jumpCharge > 0.01;
-  // Shift — втягивание в силуэт; ЛКМ — плотная сфера (см. denseBlend)
-  const densifyHeld = keys.sprint;
+  // Shift = вихрь + плотная сфера вокруг героя (как ЛКМ+ПКМ), без удара.
+  // Старое втягивание в силуэт отключено.
+  const densifyHeld = false;
   const chute = SETTINGS.parachute;
   const chuteIntent = !player.onGround && keys.jump;
   // купол только пока SPACE зажат — иначе морф назад к якорю на земле
@@ -24,10 +27,29 @@ function updateSwarm(dt) {
   const ffBlend = updateFreefall(dt, underChute, charging);
   const ffShift = freefallTargetShift();
   if (pointer.aiming) pointer.aimHold += dt;
+  const sprintOn = keys.sprint && !underChute && !charging;
   const vBlend = updateVortex(
     dt,
     pointer.aiming && !underChute && !charging,
+    sprintOn,
   );
+  const vbAny = Math.max(vBlend, sprintVortexBlend);
+  // жёсткий перенос: на спринте частицы едут вместе с героем без отставания
+  let pdx = 0,
+    pdy = 0;
+  if (_lastPX !== null) {
+    pdx = player.x - _lastPX;
+    pdy = player.y - _lastPY;
+    if (Math.abs(pdx) > 400 || Math.abs(pdy) > 400) pdx = pdy = 0;
+  }
+  _lastPX = player.x;
+  _lastPY = player.y;
+  // с первого кадра Shift: перенос сохраняет относительные смещения, рывка нет
+  const carryK = pointer.aiming
+    ? 0
+    : sprintOn
+      ? 1
+      : Math.min(1, sprintVortexBlend * 3);
   if (ffBlend > 0.001) freefallParams(_ff);
   const inLandFx = landFx.phase === "burst" || landFx.phase === "spiral";
   const cushionY = (surfaceAtFeet() || { y: GROUND_Y() }).y;
@@ -47,7 +69,7 @@ function updateSwarm(dt) {
   const dBlend = densifyBlend;
   const densify = dBlend > 0.02;
 
-  const denseWant = pointer.down && !underChute ? 1 : 0;
+  const denseWant = (pointer.down || keys.sprint) && !underChute ? 1 : 0;
   // линейный прогресс: волны сжатия растянуты по времени равномерно
   const denseStep =
     dt / (denseWant ? SETTINGS.denseInTime : SETTINGS.denseOutTime);
@@ -83,7 +105,11 @@ function updateSwarm(dt) {
   diskAngleOffset += rotSpeed * dt;
 
   const cohesionTarget =
-    densify || charging || underChute ? 1 : speed > 420 ? 0.28 : 1;
+    densify || charging || underChute || sprintOn
+      ? 1
+      : speed > 420
+        ? 0.28
+        : 1;
   const cohesionRate =
     cohesionTarget < cohesion
       ? SETTINGS.cohesionFallSpeed
@@ -160,8 +186,8 @@ function updateSwarm(dt) {
         if (dBlend > 0.001) {
           densifyBlendTarget(p, dBlend, _target.stiff, _target);
         }
-        if (vBlend > 0.001 && p.mode === "follow") {
-          vortexTarget(p, sw, vBlend, _target);
+        if (vbAny > 0.001 && p.mode === "follow") {
+          vortexTarget(p, sw, vbAny, _target);
         }
         // ЛКМ: хаотичное сжатие сферы волнами (у каждой частицы свой порог)
         p.denseW = denseWeight(p, denseBlend);
@@ -211,6 +237,17 @@ function updateSwarm(dt) {
         damp *= _ff.dampMult;
         refK = Math.max(refK, _ff.refK);
       }
+      const carry = carryK > 0.001 && p.mode === "follow" && !atk;
+      if (carry) {
+        // скорость роя = скорость героя (иначе позиция считается дважды)
+        p.vx += (player.vx - p.vx) * carryK;
+        p.vy += (player.vy - p.vy) * carryK;
+        // если герой сместился сильнее, чем скорость успела отдать (разгон,
+        // упор в стену) — докладываем остаток позиции
+        p.x += pdx - player.vx * dt * carryK;
+        p.y += pdy - player.vy * dt * carryK;
+        refK = Math.max(refK, carryK);
+      }
       const refVx = player.vx * refK;
       const refVy = player.vy * refK;
       const fx = (tx - p.x) * stiff * p.agility - (p.vx - refVx) * damp;
@@ -234,8 +271,8 @@ function updateSwarm(dt) {
         p.x += (tx - p.x) * sk;
         p.y += (ty - p.y) * sk;
       }
-      if (vBlend > 0.001 && p.mode === "follow" && !atk) {
-        vortexRadialHold(p, dt, sw, vBlend);
+      if (vbAny > 0.001 && p.mode === "follow" && !atk) {
+        vortexRadialHold(p, dt, sw, vbAny);
       }
       if (atk) {
         attackInertiaWobble(p, dt, tx, ty, _atk.wobble);
