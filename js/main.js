@@ -12,6 +12,7 @@ function frame(now) {
   updatePlayer(dt);
   updateSwarm(dt);
   updateProps(dt);
+  updateDrones(dt);
   updateDebris(dt);
   updateCamera(dt);
   render();

@@ -164,6 +164,37 @@ function drawJunk() {
       ctx.lineTo(sx + c * q[4] - s * q[5], sy + s * q[4] + c * q[5]);
       ctx.closePath();
       ctx.fill();
+    } else if (p.kind === "part") {
+      // запчасть дрона: стержень / пластина / лопасть / линза
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(p.rot);
+      if (p.shape === "lens") {
+        ctx.beginPath();
+        ctx.arc(0, 0, p.w / 2, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (p.shape === "rod") {
+        ctx.beginPath();
+        ctx.roundRect(-p.w / 2, -p.h / 2, p.w, p.h, p.h / 2);
+        ctx.fill();
+      } else {
+        ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        if (p.shape === "rect") {
+          ctx.strokeStyle = "rgba(0, 0, 0, 0.45)";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        }
+      }
+      ctx.restore();
+    } else if (p.kind === "spark") {
+      ctx.beginPath();
+      ctx.arc(sx, sy, p.r * 2.2, 0, Math.PI * 2);
+      ctx.globalAlpha = a * 0.25;
+      ctx.fill();
+      ctx.globalAlpha = a;
+      ctx.beginPath();
+      ctx.arc(sx, sy, p.r, 0, Math.PI * 2);
+      ctx.fill();
     } else {
       ctx.beginPath();
       ctx.arc(sx, sy, p.r, 0, Math.PI * 2);
