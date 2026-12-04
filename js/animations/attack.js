@@ -1,0 +1,60 @@
+// Анимация: удар ПКМ — часть роя получает импульс по направлению прицела.
+
+function attackParamsForDrag(dist) {
+  const span = SETTINGS.attackMaxDragDistance - SETTINGS.attackMinDragDistance;
+  const t =
+    span > 0
+      ? Math.max(
+          0,
+          Math.min(1, (dist - SETTINGS.attackMinDragDistance) / span),
+        )
+      : 1;
+  return {
+    impulseMult:
+      SETTINGS.attackMinImpulseMult +
+      (SETTINGS.attackMaxImpulseMult - SETTINGS.attackMinImpulseMult) * t,
+    spreadAngle:
+      SETTINGS.attackSpreadAngleWide +
+      (SETTINGS.attackSpreadAngleNarrow - SETTINGS.attackSpreadAngleWide) * t,
+  };
+}
+
+const attackIndexPool = [];
+function triggerAttack(nx, ny, dist) {
+  // бьют только частицы, следующие за героем
+  const followers = [];
+  for (let i = 0; i < particles.length; i++) {
+    if (particles[i].mode === "follow") followers.push(i);
+  }
+  const n = followers.length;
+  const hitCount = Math.min(n, Math.round(n * SETTINGS.forceHit));
+  if (hitCount <= 0) return;
+
+  const { impulseMult, spreadAngle } = attackParamsForDrag(dist);
+  if (attackIndexPool.length !== n) {
+    attackIndexPool.length = n;
+    for (let i = 0; i < n; i++) attackIndexPool[i] = i;
+  }
+  for (let i = 0; i < hitCount; i++) {
+    const j = i + Math.floor(Math.random() * (n - i));
+    const tmp = attackIndexPool[i];
+    attackIndexPool[i] = attackIndexPool[j];
+    attackIndexPool[j] = tmp;
+  }
+
+  for (let i = 0; i < hitCount; i++) {
+    const p = particles[followers[attackIndexPool[i]]];
+    const spread = (Math.random() - 0.5) * spreadAngle;
+    const cosA = Math.cos(spread),
+      sinA = Math.sin(spread);
+    const rx = nx * cosA - ny * sinA;
+    const ry = nx * sinA + ny * cosA;
+    const mag =
+      SETTINGS.attackImpulseStrength *
+      impulseMult *
+      SETTINGS.attackDistanceMultiplier *
+      (0.7 + Math.random() * 0.6);
+    p.vx += rx * mag;
+    p.vy += ry * mag;
+  }
+}

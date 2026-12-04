@@ -1,0 +1,61 @@
+// ---- мир / масштаб ----
+const WORLD_W = SETTINGS.worldWidth;
+const GROUND_Y = () => H - SETTINGS.groundHeight;
+
+// масштаб 1:1 от роста героя (38px = 1.7м)
+const M_PER_PX = SETTINGS.city.personHeightM / SETTINGS.character.height;
+const PX_PER_M = 1 / M_PER_PX;
+const FLOOR_H = Math.round(SETTINGS.city.floorHeightM * PX_PER_M);
+const WIN_W = Math.round(SETTINGS.city.windowWidthM * PX_PER_M);
+const WIN_H = Math.round(SETTINGS.city.windowHeightM * PX_PER_M);
+const WIN_SILL = Math.round(SETTINGS.city.windowSillM * PX_PER_M);
+const CITY_GAP = Math.round(SETTINGS.city.gapM * PX_PER_M);
+
+// выступ-терраса здания (ti — индекс террасы)
+function terraceLedge(b, ti) {
+  const ledgeW = Math.round(Math.min(b.w * 0.42, 4.5 * PX_PER_M));
+  const lx = ti % 2 === 0 ? b.x : b.x + b.w - ledgeW;
+  return { lx, ledgeW };
+}
+
+// поверхности, по которым можно ходить
+function solidSurfaces() {
+  const gy = GROUND_Y();
+  const list = [{ x: -200, y: gy, w: WORLD_W + 400, h: 400, kind: "ground" }];
+  for (const b of buildings) {
+    // крыша
+    list.push({ x: b.x, y: b.y, w: b.w, h: 14, kind: "roof" });
+    // террасы каждые 5 этажей — можно набирать высоту 10→20→30
+    for (let ti = 0; ti < b.terraces.length; ti++) {
+      const fl = b.terraces[ti];
+      const ty = gy - fl * FLOOR_H;
+      const { lx, ledgeW } = terraceLedge(b, ti);
+      list.push({
+        x: lx,
+        y: ty,
+        w: ledgeW,
+        h: 14,
+        kind: "terrace",
+      });
+    }
+  }
+  return list;
+}
+
+function surfaceAtFeet() {
+  const footX = player.x + player.w * 0.5;
+  const footY = player.y + player.h;
+  const surfaces = solidSurfaces();
+  let best = null;
+  let bestDist = 10;
+  for (let i = 0; i < surfaces.length; i++) {
+    const s = surfaces[i];
+    if (footX < s.x + 2 || footX > s.x + s.w - 2) continue;
+    const d = Math.abs(footY - s.y);
+    if (d < bestDist) {
+      bestDist = d;
+      best = s;
+    }
+  }
+  return best || { kind: "ground", x: footX - 40, y: GROUND_Y(), w: 80 };
+}

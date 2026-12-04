@@ -1,0 +1,33 @@
+:root {
+  --bg-deep: #041014;
+  --line: #123039;
+  --line-bright: #1c4a56;
+  --cyan: #2ee6d6;
+  --cyan-dim: #1a8f85;
+  --magenta: #ff3ec9;
+  --text-dim: #5f8991;
+  --text-bright: #cdeef0;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--bg-deep);
+  overflow: hidden;
+  font-family: "JetBrains Mono", monospace;
+  cursor: default;
+}
+
+canvas {
+  display: block;
+  position: absolute;
+  top: 0;
+  left: 0;
+}

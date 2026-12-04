@@ -1,0 +1,137 @@
+// Все настройки симуляции в одном месте.
+const SETTINGS = {
+  particleCount: 280,
+  minCount: 20,
+  maxCount: 4000,
+
+  particleColor: "#f5fbfb",
+  particleCoreAlpha: 0.92,
+  sizeMin: 1.0,
+  sizeMax: 2.4,
+  glowBlur: 8,
+  glowColor: "rgba(210,250,250,0.85)",
+  twinkleSpeed: 2.2,
+  twinkleAmount: 0.35,
+
+  // рой — круг вокруг персонажа
+  idleRadius: 72,
+  holdRadiusFactor: 0.08, // спринт: рой почти точка (позиции вручную в теле)
+  densifyCoreFactor: 0.08,
+  densifyInSpeed: 3.2, // плавный вход в тело (~0.9с)
+  densifyOutSpeed: 4.0,
+  chargeRadiusMin: 0.22, // сжатие роя у ног в момент прыжка / удержания
+  radiusLerpSpeed: 8,
+  densifyRadiusLerp: 10,
+  positionJitter: 2.5,
+  idleRotationSpeed: 0.35,
+  holdRotationSpeed: 1.15,
+  rotationMode: "reversal",
+  reversalLayers: 12,
+
+  stiffness: 9.5,
+  damping: 4.2,
+  maxSpeed: 5200,
+  cohesionRiseSpeed: 2.2,
+  cohesionFallSpeed: 5.0,
+  scatterJitter: 10,
+  agilityMin: 0.6,
+  agilityMax: 1.5,
+  densifyCatchUp: 14,
+
+  // жёсткое приземление: разлёт частиц → спираль обратно в сферу
+  landCushion: {
+    burstMinImpact: 480, // ниже — мягкая посадка без разлёта
+    burstTime: 0.4,
+    spiralTime: 1.3,
+    burstSpeed: 620,
+  },
+
+  // прыжок-рогатка: при полном заряде 90% на земле, 10% с героем
+  slingStayAtFullCharge: 0.9,
+
+  // доли роя в ОДНОМ облаке (не отдельные кольца)
+  clingFrac: 0.14,
+  escortFrac: 0.28,
+
+  // удар ПКМ — импульс скорости, пружина тянет обратно
+  forceHit: 0.5,
+  attackMinDragDistance: 10,
+  attackMaxDragDistance: 260,
+  attackArrowMaxLength: 120,
+  attackImpulseStrength: 950,
+  attackMinImpulseMult: 0.55,
+  attackMaxImpulseMult: 2.4,
+  attackSpreadAngleWide: Math.PI / 3.2,
+  attackSpreadAngleNarrow: Math.PI / 22,
+  attackDistanceMultiplier: 3,
+  attackArrowColor: "#ff3ec9",
+
+  character: {
+    speed: 280,
+    sprintMult: 1.7,
+    width: 22,
+    height: 38, // = 1.7 м → масштаб мира
+    gravity: 1800,
+    jumpMin: 480,
+    // ~5 этажей почти вертикально при floor ≈ 2.8 м
+    jumpMax: 1180,
+    chargeTime: 0.5,
+    airControl: 0.55,
+  },
+
+  // ЛКМ в падении — амюоны как парашют / парение
+  parachute: {
+    deployVy: 60,
+    gravityScale: 0.18,
+    fallDrag: 7.5,
+    maxFallSpeed: 120,
+    glideAccel: 520,
+    glideMax: 340,
+    airFriction: 1.8,
+    canopyRadius: 96,
+    canopyLift: 0, // якорь на плечах
+    formTime: 0.85,
+    closeSpeed: 4,
+    spinSpeed: 0.7,
+    overshoot: 72,
+    pulseTime: 0.45,
+    pulseLift: 2340,
+    pulseOpen: 18,
+    pulseStroke: 30,
+  },
+
+  // 1px = character.height_m / character.height_px
+  city: {
+    personHeightM: 1.7,
+    floorHeightM: 2.85, // типовой жилой этаж
+    windowWidthM: 1.2,
+    windowHeightM: 1.4,
+    windowSillM: 0.85,
+    // ширина секции дома, метры
+    widthM: { 5: 14, 10: 16, 20: 20, 30: 24 },
+    terraceEvery: 5,
+    gapM: 3.6, // проулок между домами
+  },
+
+  worldWidth: 12000,
+  groundHeight: 96,
+
+  debris: {
+    gravity: 1600,
+    bounce: 0.28,
+    friction: 0.86,
+  },
+
+  // сильный прыжок / приземление рвёт асфальт и крыши
+  surfaceBreak: {
+    jumpChargeMin: 0.42,
+    landSpeedMin: 540,
+    life: 30,
+    fadeTail: 8, // последние N сек — плавное исчезновение
+    takeoffMin: 4,
+    takeoffMax: 10,
+    landMin: 5,
+    landMax: 12,
+    maxChunks: 120,
+  },
+};

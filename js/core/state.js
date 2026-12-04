@@ -1,0 +1,30 @@
+// Общее изменяемое состояние ввода и игры.
+const keys = {
+  left: false,
+  right: false,
+  jump: false,
+  down: false,
+  sprint: false,
+  pulse: false, // SPACE — взмах купола
+};
+let jumpWasDown = false;
+let jumpCharge = 0; // 0..1
+let wasAirborne = false;
+let dropWasDown = false;
+let dropThrough = 0; // сек игнора one-way платформ после S
+let chuteOpen = 0; // 0..1 визуал/физика
+let chuteTimer = 0; // сек удержания ЛКМ в падении
+let parachuting = false;
+let densifyBlend = 0; // 0..1 плавное втягивание в тело на спринте
+let jellyT = 0; // 0 = нет, (0..1] = прогресс взмаха
+let pulseWasDown = false;
+let landFx = { phase: "idle", t: 0, impact: 0 }; // idle|burst|spiral
+
+const pointer = {
+  screenX: 0,
+  screenY: 0,
+  down: false, // ЛКМ
+  aiming: false, // ПКМ
+  aimAnchorX: 0,
+  aimAnchorY: 0,
+};

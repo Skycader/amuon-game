@@ -1,0 +1,20 @@
+.atmosphere {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 5;
+  background:
+    radial-gradient(
+      ellipse at center,
+      rgba(0, 0, 0, 0) 45%,
+      rgba(2, 8, 10, 0.55) 100%
+    ),
+    repeating-linear-gradient(
+      to bottom,
+      rgba(46, 230, 214, 0.02) 0px,
+      rgba(46, 230, 214, 0.02) 1px,
+      transparent 1px,
+      transparent 3px
+    );
+  mix-blend-mode: screen;
+}
