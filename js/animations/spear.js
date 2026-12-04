@@ -23,8 +23,7 @@ function spearSelect() {
       fol.push(p);
     }
   }
-  const want = Math.round(particles.length * S.frac);
-  const cnt = Math.min(fol.length, Math.max(S.minCount, Math.min(S.maxCount, want)));
+  const cnt = Math.min(fol.length, S.count);
   for (let k = 0; k < cnt; k++) {
     const j = k + Math.floor(Math.random() * (fol.length - k));
     const t = fol[k];
@@ -36,7 +35,8 @@ function spearSelect() {
     const p = fol[k];
     p.spearOn = true;
     p.spearS = cnt > 1 ? k / (cnt - 1) : 1; // 0 — хвост, 1 — остриё
-    p.spearSide = Math.random() * 2 - 1;
+    p.spearSide = 0;
+    p.spearSign = k % 2 ? 1 : -1;
     spearSet.push(p);
   }
 }
@@ -76,12 +76,18 @@ function spearTarget(p, sw, out) {
   const S = SETTINGS.spear;
   const s = p.spearS;
   const dist = S.offset + s * S.length;
-  let w = 1.2;
-  // наконечник: «лист», сужающийся к острию
-  if (s > 0.68) w += S.headWidth * Math.sin((Math.PI * (s - 0.68)) / 0.32);
-  const side = p.spearSide * w;
+  // древко — прямая линия; наконечник чуть расширяется и сходит на острие
+  const h0 = 1 - S.headLen;
+  const side =
+    s > h0
+      ? ((k) => (p.spearSign || 1) * S.headWidth * Math.sin(Math.PI * k))(
+          (s - h0) / S.headLen,
+        )
+      : 0;
   const x = sw.leadX + spearDir.x * dist - spearDir.y * side;
   const y = sw.leadY + spearDir.y * dist + spearDir.x * side;
+  p.spearTx = x;
+  p.spearTy = y;
   const f = spearForm;
   out.x += (x - out.x) * f;
   out.y += (y - out.y) * f;
@@ -94,7 +100,15 @@ function fireSpear(nx, ny) {
     const p = spearSet[i];
     p.spearOn = false;
     if (p.mode !== "follow") continue;
-    const sp = S.speed * (0.98 + Math.random() * 0.04);
+    // вылет строго из ровной линии, вдоль направления выстрела
+    if (p.spearTx !== undefined) {
+      const dist = S.offset + p.spearS * S.length;
+      p.x = pointer.aimAnchorX + nx * dist;
+      p.y = pointer.aimAnchorY + ny * dist;
+    }
+    p.prevX = p.x;
+    p.prevY = p.y;
+    const sp = S.speed;
     p.vx = nx * sp;
     p.vy = ny * sp;
     attackInertiaStart(p);

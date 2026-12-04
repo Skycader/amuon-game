@@ -264,8 +264,10 @@ function updateSwarm(dt) {
       }
       const refVx = player.vx * refK;
       const refVy = player.vy * refK;
-      const fx = (tx - p.x) * stiff * p.agility - (p.vx - refVx) * damp;
-      const fy = (ty - p.y) * stiff * p.agility - (p.vy - refVy) * damp;
+      // летящее копьё — жёсткая палка: никаких сил, строго по прямой
+      const rigid = p.spearLife > 0;
+      const fx = rigid ? 0 : (tx - p.x) * stiff * p.agility - (p.vx - refVx) * damp;
+      const fy = rigid ? 0 : (ty - p.y) * stiff * p.agility - (p.vy - refVy) * damp;
 
       p.vx += fx * dt;
       p.vy += fy * dt;
@@ -280,6 +282,14 @@ function updateSwarm(dt) {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
 
+      if (p.spearOn && p.mode === "follow") {
+        // жёсткая посадка на линию копья: едет с героем, без разброса
+        const k = Math.min(1, 28 * dt * spearForm);
+        p.x += (p.spearTx - p.x) * k;
+        p.y += (p.spearTy - p.y) * k;
+        p.vx = player.vx;
+        p.vy = player.vy;
+      }
       if (denseOn && dw > 0.05) {
         const sk = Math.min(1, SETTINGS.denseSnap * dw * dt);
         p.x += (tx - p.x) * sk;
@@ -288,7 +298,9 @@ function updateSwarm(dt) {
       if (vbAny > 0.001 && p.mode === "follow" && !atk) {
         vortexRadialHold(p, dt, sw, vbAny);
       }
-      if (atk) {
+      if (rigid) {
+        // без покачивания
+      } else if (atk) {
         attackInertiaWobble(p, dt, tx, ty, _atk.wobble);
       } else if (ffBlend > 0.001 && p.mode === "follow") {
         freefallLagClamp(p, dt, tx, ty);
