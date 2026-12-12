@@ -4,16 +4,19 @@ const GROUND_Y = () => H - SETTINGS.groundHeight;
 
 // масштаб 1:1 от роста героя (38px = 1.7м)
 const M_PER_PX = SETTINGS.city.personHeightM / SETTINGS.character.height;
-const PX_PER_M = 1 / M_PER_PX;
-const FLOOR_H = Math.round(SETTINGS.city.floorHeightM * PX_PER_M);
-const WIN_W = Math.round(SETTINGS.city.windowWidthM * PX_PER_M);
-const WIN_H = Math.round(SETTINGS.city.windowHeightM * PX_PER_M);
-const WIN_SILL = Math.round(SETTINGS.city.windowSillM * PX_PER_M);
-const CITY_GAP = Math.round(SETTINGS.city.gapM * PX_PER_M);
+const PX_PER_M = 1 / M_PER_PX; // масштаб по росту героя (баки, копьё)
+// масштаб города: здания, окна, столбы и скорость в м/с
+const CITY_PX_PER_M = PX_PER_M * SETTINGS.city.scale;
+const CITY_M_PER_PX = 1 / CITY_PX_PER_M;
+const FLOOR_H = Math.round(SETTINGS.city.floorHeightM * CITY_PX_PER_M);
+const WIN_W = Math.round(SETTINGS.city.windowWidthM * CITY_PX_PER_M);
+const WIN_H = Math.round(SETTINGS.city.windowHeightM * CITY_PX_PER_M);
+const WIN_SILL = Math.round(SETTINGS.city.windowSillM * CITY_PX_PER_M);
+const CITY_GAP = Math.round(SETTINGS.city.gapM * CITY_PX_PER_M);
 
 // выступ-терраса здания (ti — индекс террасы)
 function terraceLedge(b, ti) {
-  const ledgeW = Math.round(Math.min(b.w * 0.42, 4.5 * PX_PER_M));
+  const ledgeW = Math.round(Math.min(b.w * 0.42, 4.5 * CITY_PX_PER_M));
   const lx = ti % 2 === 0 ? b.x : b.x + b.w - ledgeW;
   return { lx, ledgeW };
 }

@@ -130,8 +130,8 @@ const SETTINGS = {
     gravity: 1800,
     terminalVy: 3400, // предел скорости падения; ниже maxSpeed роя, иначе подушка отстаёт
     jumpMin: 480,
-    // ~5 этажей почти вертикально при floor ≈ 2.8 м
-    jumpMax: 1180,
+    // ~5 этажей почти вертикально (этаж ≈ 140 px при city.scale 2.2)
+    jumpMax: 1700,
     chargeTime: 0.5,
     airControl: 0.55,
   },
@@ -160,17 +160,20 @@ const SETTINGS = {
   // 1px = character.height_m / character.height_px
   city: {
     personHeightM: 1.7,
+    // город и скорость в HUD считаются в более крупном масштабе, чем рост героя:
+    // окно 1.4 м ≈ весь герой выглядело «двухэтажкой». 1 = как раньше.
+    scale: 2.2,
     floorHeightM: 2.85, // типовой жилой этаж
     windowWidthM: 1.2,
     windowHeightM: 1.4,
     windowSillM: 0.85,
     // ширина секции дома, метры
-    widthM: { 5: 14, 10: 16, 20: 20, 30: 24 },
+    widthM: { 2: 11, 5: 14, 10: 16, 20: 20, 30: 24 },
     terraceEvery: 5,
     gapM: 3.6, // проулок между домами
   },
 
-  worldWidth: 12000,
+  worldWidth: 18000,
   groundHeight: 96,
 
   debris: {

@@ -200,3 +200,41 @@
   background: rgba(0, 0, 0, 0.3);
 }
 
+
+/* скорость: отдельный прямоугольник под панелью FPS, одна цифра на полный вектор */
+#speedPanel {
+  top: 140px; /* уточняется из JS: ровно под нижним краем fpsPanel */
+  left: 18px;
+  min-width: 0;
+  padding: 10px 14px;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  pointer-events: none;
+}
+#speedKmh {
+  align-self: center;
+  font-family: "Orbitron", monospace;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--text-bright);
+  letter-spacing: 1px;
+  text-shadow: 0 0 8px rgba(46, 230, 214, 0.5);
+  font-variant-numeric: tabular-nums;
+  min-width: 3.4ch;
+  text-align: right;
+}
+#speedKmh span {
+  font-size: 10px;
+  color: var(--cyan-dim);
+  margin-left: 5px;
+}
+#speedMs {
+  align-self: center;
+  font-size: 10px;
+  color: var(--text-dim);
+  letter-spacing: 1px;
+  font-variant-numeric: tabular-nums;
+  min-width: 6ch;
+}

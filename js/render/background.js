@@ -105,49 +105,69 @@ function drawSkyline() {
 
 function drawPoles() {
   const gy = GROUND_Y();
+  const u = CITY_PX_PER_M; // пикселей в метре
+  const bw = Math.max(4, 0.3 * u); // толщина у основания
+  const tw = Math.max(3, 0.18 * u); // у вершины
+  const arm = 0.95 * u; // полудлина траверсы
   ctx.save();
   for (const p of poles) {
     const sx = p.x - camera.x;
     const baseY = gy - camera.y;
     const topY = baseY - p.h;
-    if (sx < -80 || sx > VW + 80) continue;
+    if (sx < -arm - 80 || sx > VW + arm + 80) continue;
+    if (baseY < -40 || topY > VH + 40) continue;
+    const tx = sx + p.lean;
 
-    ctx.strokeStyle = "#1a3a42";
-    ctx.lineWidth = 3;
+    // сужающаяся опора
+    ctx.fillStyle = "#1a3a42";
     ctx.beginPath();
-    ctx.moveTo(sx, baseY);
-    ctx.lineTo(sx + p.lean, topY);
-    ctx.stroke();
+    ctx.moveTo(sx - bw / 2, baseY);
+    ctx.lineTo(sx + bw / 2, baseY);
+    ctx.lineTo(tx + tw / 2, topY);
+    ctx.lineTo(tx - tw / 2, topY);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "rgba(46, 230, 214, 0.12)";
+    ctx.fillRect(Math.min(sx, tx) - bw / 2, topY, 2, baseY - topY);
 
-    // поперечина
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(sx + p.lean - 22, topY + 10);
-    ctx.lineTo(sx + p.lean + 22, topY + 10);
-    ctx.stroke();
-
-    // изоляторы
-    ctx.fillStyle = "#2a5560";
-    ctx.fillRect(sx + p.lean - 20, topY + 8, 4, 8);
-    ctx.fillRect(sx + p.lean + 16, topY + 8, 4, 8);
+    // траверсы (две), изоляторы на концах
+    for (let k = 0; k < 2; k++) {
+      const cy = topY + (0.25 + k * 0.45) * u;
+      const half = arm * (k === 0 ? 1 : 0.7);
+      ctx.fillStyle = "#244650";
+      ctx.fillRect(tx - half, cy, half * 2, Math.max(3, 0.1 * u));
+      ctx.fillStyle = "#2a5560";
+      for (const sgn of [-1, 1]) {
+        const ix = tx + sgn * (half - 0.15 * u);
+        ctx.fillRect(ix - 2, cy - 0.22 * u, 4, 0.24 * u);
+      }
+    }
   }
 
-  // провода между столбами
-  ctx.strokeStyle = "rgba(46, 230, 214, 0.18)";
+  // провода между столбами (два яруса, провисание пропорционально пролёту)
+  ctx.strokeStyle = "rgba(46, 230, 214, 0.22)";
   ctx.lineWidth = 1;
   for (let i = 0; i < poles.length - 1; i++) {
     const a = poles[i];
     const b = poles[i + 1];
-    const ax = a.x + a.lean - camera.x;
-    const bx = b.x + b.lean - camera.x;
-    const ay = gy - a.h + 12 - camera.y;
-    const by = gy - b.h + 12 - camera.y;
-    const midX = (ax + bx) / 2;
-    const sag = 28;
-    ctx.beginPath();
-    ctx.moveTo(ax, ay);
-    ctx.quadraticCurveTo(midX, Math.max(ay, by) + sag, bx, by);
-    ctx.stroke();
+    const ax0 = a.x + a.lean - camera.x;
+    const bx0 = b.x + b.lean - camera.x;
+    if (bx0 < -arm - 80 || ax0 > VW + arm + 80) continue;
+    const sag = 0.7 * u;
+    for (let k = 0; k < 2; k++) {
+      const off = (arm - 0.15 * u) * (k === 0 ? 1 : 0.7) - 0.0;
+      for (const sgn of [-1, 1]) {
+        const dy = (0.25 + k * 0.45) * u - 0.22 * u;
+        const ay = gy - a.h + dy - camera.y;
+        const by = gy - b.h + dy - camera.y;
+        const ax = ax0 + sgn * off;
+        const bx = bx0 + sgn * off;
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        ctx.quadraticCurveTo((ax + bx) / 2, Math.max(ay, by) + sag, bx, by);
+        ctx.stroke();
+      }
+    }
   }
   ctx.restore();
 }
