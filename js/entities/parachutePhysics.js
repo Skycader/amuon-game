@@ -86,4 +86,9 @@ function applyVerticalForces(dt, ix, chutePhys) {
       if (jellyT >= 1) jellyT = 0;
     }
   }
+  // предельная скорость падения: без неё герой разгонялся быстрее частиц
+  // (SETTINGS.maxSpeed), подушка отставала и рассыпалась
+  if (player.vy > ch.terminalVy) {
+    player.vy += (ch.terminalVy - player.vy) * (1 - Math.exp(-14 * dt));
+  }
 }

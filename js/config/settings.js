@@ -128,6 +128,7 @@ const SETTINGS = {
     width: 22,
     height: 38, // = 1.7 м → масштаб мира
     gravity: 1800,
+    terminalVy: 3400, // предел скорости падения; ниже maxSpeed роя, иначе подушка отстаёт
     jumpMin: 480,
     // ~5 этажей почти вертикально при floor ≈ 2.8 м
     jumpMax: 1180,
