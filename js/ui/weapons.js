@@ -8,8 +8,11 @@ const weaponItems = weaponPanel.querySelectorAll(".wp-item");
 );
 
 function setWeapon(name) {
-  if (name !== "blob" && name !== "spear") return;
-  if (currentWeapon !== name && typeof spearClear === "function") spearClear();
+  if (name !== "blob" && name !== "spear" && name !== "katana") return;
+  if (currentWeapon !== name) {
+    if (typeof spearClear === "function") spearClear();
+    if (typeof katanaClear === "function") katanaClear();
+  }
   currentWeapon = name;
   try {
     localStorage.setItem("amion.weapon", name);
@@ -29,5 +32,5 @@ weaponItems.forEach((el) =>
   try {
     saved = localStorage.getItem("amion.weapon");
   } catch (e) {}
-  setWeapon(saved === "spear" ? "spear" : "blob");
+  setWeapon(saved === "spear" || saved === "katana" ? saved : "blob");
 }

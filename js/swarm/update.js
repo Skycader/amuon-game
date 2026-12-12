@@ -35,14 +35,21 @@ function updateSwarm(dt) {
   const sprintOn = keys.sprint && !underChute && !charging;
   const vBlend = updateVortex(
     dt,
-    pointer.aiming && !underChute && !charging && currentWeapon !== "spear",
+    pointer.aiming && !underChute && !charging && currentWeapon === "blob",
     sprintOn,
   );
   const vbAny = Math.max(vBlend, sprintVortexBlend);
   // ЛКМ: шквал ударов (не при прицеливании ПКМ, не в парашюте/заряде)
   updateBarrage(
     dt,
-    pointer.down && !pointer.aiming && !underChute && !charging,
+    pointer.down && !pointer.aiming && !underChute && !charging && currentWeapon !== "katana",
+    bodyX,
+    bodyY,
+  );
+  updateKatana(
+    dt,
+    currentWeapon === "katana" && !underChute && !charging,
+    pointer.down && !pointer.aiming,
     bodyX,
     bodyY,
   );
@@ -215,7 +222,8 @@ function updateSwarm(dt) {
         }
         if (ffBlend > 0.001 && p.mode === "follow") _target.y += ffShift;
         if (p.spearOn && p.mode === "follow") spearTarget(p, sw, _target);
-        if (p.mode === "follow" && !p.spearOn) barrageTarget(p, _target);
+        if (p.katOn && p.mode === "follow") katanaTarget(p, sw, _target);
+        if (p.mode === "follow" && !p.spearOn && !p.katOn) barrageTarget(p, _target);
         else p.fistOn = false;
       }
       tx = _target.x;
@@ -299,6 +307,15 @@ function updateSwarm(dt) {
         const k = Math.min(1, 28 * dt * spearForm);
         p.x += (p.spearTx - p.x) * k;
         p.y += (p.spearTy - p.y) * k;
+        p.vx = player.vx;
+        p.vy = player.vy;
+      }
+      if (p.katLive && p.mode === "follow" && !atk && !rigid && katForm > 0.01) {
+        p.katLive = false;
+        // ножны едут с героем; острие почти жёстко идёт по разрезу
+        const kk = Math.min(1, p.katSnap * katForm * dt);
+        p.x += (p.katTx - p.x) * kk;
+        p.y += (p.katTy - p.y) * kk;
         p.vx = player.vx;
         p.vy = player.vy;
       }

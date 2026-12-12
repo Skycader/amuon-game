@@ -158,7 +158,7 @@ function updateAudio(dt) {
   let vb = 0;
   if (on && audioCfg.weapon) {
     vb =
-      currentWeapon === "spear"
+      currentWeapon !== "blob"
         ? sprintVortexBlend
         : Math.max(vortexBlend, sprintVortexBlend);
   }

@@ -9,7 +9,7 @@ const keys = {
   pulse: false, // SPACE — взмах купола
 };
 let settingsModalOpen = false; // открыта модалка настроек — ввод игры игнорируется
-let currentWeapon = "blob"; // blob (сгусток) | spear (копьё)
+let currentWeapon = "blob"; // blob (сгусток) | spear (копьё) | katana (катана)
 let jumpWasDown = false;
 let jumpCharge = 0; // 0..1
 let jumpHoldT = 0; // сек удержания пробела на земле

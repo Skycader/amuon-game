@@ -9,6 +9,7 @@ const spearSet = [];
 
 // сколько держать ПКМ до готовности удара
 function attackMinHold() {
+  if (currentWeapon === "katana") return SETTINGS.katana.cut.minHold;
   return currentWeapon === "spear"
     ? SETTINGS.spear.minHold
     : SETTINGS.vortex.minHold;

@@ -65,6 +65,24 @@ const sfx = {
     aTone({ f0: 160, f1: 60, dur: 0.12, vol: 0.22 });
   },
 
+  // разрез воздуха катаной (шквал): сухой тонкий «вжик»
+  katanaSlash() {
+    if (!aOk("weapon", "kslash", 0.035)) return;
+    const v = aRand(0.8, 1.2);
+    aNoise({ filter: "highpass", f0: aRand(3200, 5200) * v, f1: 8500, q: 0.8, dur: 0.07, vol: 0.09, att: 0.004 });
+    aTone({ type: "triangle", f0: aRand(2400, 3400), f1: 1600, dur: 0.05, vol: 0.025 });
+  },
+
+  // длинный рез ПКМ: свист клинка и звон; len — длина реза, px
+  katanaCut(len) {
+    if (!aOk("weapon", "kcut", 0.1)) return;
+    const k = Math.min(1, len / 900);
+    aNoise({ filter: "highpass", f0: 2200, f1: 9000, q: 0.6, dur: 0.16 + k * 0.12, vol: 0.22, att: 0.004 });
+    aTone({ type: "triangle", f0: 3200, f1: 900, dur: 0.3 + k * 0.2, vol: 0.1 });
+    aTone({ f0: 5200, f1: 5000, dur: 0.5, vol: 0.03, at: 0.04 });
+    aTone({ f0: 150, f1: 55, dur: 0.12, vol: 0.14 });
+  },
+
   // удар кулака шквала: короткий глухой «пап»
   punch() {
     if (!aOk("weapon", "punch", 0.045)) return;

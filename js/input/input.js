@@ -21,6 +21,7 @@ window.addEventListener("keydown", (e) => {
   if (settingsModalOpen) return;
   if (e.code === "Digit1" || e.code === "Numpad1") setWeapon("blob");
   if (e.code === "Digit2" || e.code === "Numpad2") setWeapon("spear");
+  if (e.code === "Digit3" || e.code === "Numpad3") setWeapon("katana");
   const dir = mapKey(e.code, e.key);
   if (!dir) return;
   keys[dir] = true;

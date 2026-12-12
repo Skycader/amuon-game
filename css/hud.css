@@ -165,6 +165,13 @@
 #weaponPanel:hover .wp-cur {
   opacity: 0;
 }
+.wp-sec {
+  margin: 8px 0 0;
+  font-size: 8px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--cyan-dim);
+}
 .wp-item {
   display: flex;
   gap: 10px;

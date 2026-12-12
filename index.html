@@ -52,10 +52,11 @@
           <b>SPACE</b> в падении — парашют / парение<br />
           <b>F</b> — рой плотнее в 3 раза (сфера)<br />
           <b>ПКМ</b> держать до полной раскрутки — отпусти, удар<br />
-          <b>ЛКМ</b> держать — шквал ударов (ora ora)<br />
+          <b>ЛКМ</b> держать — шквал ударов (ora ora); с катаной — шквал разрезов<br />
+          <b>ПКМ</b> с катаной — линия реза, длина по курсору<br />
           <b>ПКМ + F</b> — удар в 4 раза плотнее<br />
           удар роя пинает и ломает баки и мешки<br />
-          <b>1</b> / <b>2</b> — оружие: сгусток / копьё (квадрат рядом)<br />
+          <b>1</b> / <b>2</b> / <b>3</b> — оружие: сгусток / копьё / катана (квадрат рядом)<br />
           <b>W</b> / ↑ при куполе — взмах<br />
           <b>S</b> / ↓ — спрыгнуть с крыши
         </div>
@@ -75,6 +76,7 @@
       <div class="wp-cur" id="weaponCur"></div>
       <div class="wp-menu">
         <div class="eyebrow">// weapon</div>
+        <div class="wp-sec">// дальний бой</div>
         <div class="wp-item" data-weapon="blob">
           <div class="wp-icon">
             <svg viewBox="0 0 32 32" width="28" height="28">
@@ -102,6 +104,22 @@
           <div class="wp-text">
             <b>2 · Копьё</b><br />
             ПКМ — малая часть роя вытягивается в копьё. Отпусти — оно пробивает дроны насквозь.
+          </div>
+        </div>
+        <div class="wp-sec">// ближний бой</div>
+        <div class="wp-item" data-weapon="katana">
+          <div class="wp-icon">
+            <svg viewBox="0 0 32 32" width="28" height="28">
+              <line x1="5" y1="27" x2="26" y2="6" stroke="#e9ffff" stroke-width="1.6" stroke-linecap="round" />
+              <line x1="4" y1="28" x2="9" y2="23" stroke="#2ee6d6" stroke-width="2.6" stroke-linecap="round" />
+              <line x1="9.5" y1="19.5" x2="13.5" y2="23.5" stroke="#2ee6d6" stroke-width="1.6" stroke-linecap="round" />
+              <path d="M12 10 Q20 4 28 12" fill="none" stroke="#2ee6d6" stroke-width="0.9" stroke-dasharray="2 2" />
+            </svg>
+          </div>
+          <div class="wp-text">
+            <b>3 · Катана</b><br />
+            Рой — ножны на поясе. ЛКМ — шквал невидимых разрезов (±60° от прицела).
+            ПКМ — проведи линию: клинок разрубает всё на пути.
           </div>
         </div>
       </div>
@@ -201,6 +219,10 @@
     <script src="js/animations/parkBreak.js"></script>
     <script src="js/animations/benchBreak.js"></script>
     <script src="js/animations/postBreak.js"></script>
+    <script src="js/animations/katanaHits.js"></script>
+    <script src="js/animations/katanaHitsWorld.js"></script>
+    <script src="js/animations/katana.js"></script>
+    <script src="js/animations/katanaUpdate.js"></script>
 
     <script src="js/entities/parachutePhysics.js"></script>
     <script src="js/entities/collisions.js"></script>
@@ -235,6 +257,7 @@
     <script src="js/render/swarm.js"></script>
     <script src="js/render/jumpAim.js"></script>
     <script src="js/render/player.js"></script>
+    <script src="js/render/katana.js"></script>
     <script src="js/render/aimArrow.js"></script>
     <script src="js/render/render.js"></script>
 

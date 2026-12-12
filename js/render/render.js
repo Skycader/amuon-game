@@ -13,6 +13,7 @@ function render() {
   drawDrones();
   drawJunk();
   drawSwarm();
+  drawKatana();
   drawJumpAim();
   drawPlayer();
   drawAimArrow();

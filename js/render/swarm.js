@@ -17,12 +17,13 @@ function drawSwarm() {
     ctx.beginPath();
     ctx.arc(sx, sy, p.size, 0, Math.PI * 2);
     ctx.fill();
-    if (p.fistOn && barrageBlend > 0.3) {
+    const streakK = p.fistOn && barrageBlend > 0.3 ? SETTINGS.barrage.streak : p.katW > 0.3 ? SETTINGS.katana.streak : 0;
+    if (streakK > 0) {
       // смазанный след быстрого удара
       const mx = p.x - p.prevX;
       const my = p.y - p.prevY;
       if (mx * mx + my * my > 25) {
-        const k = SETTINGS.barrage.streak;
+        const k = streakK;
         ctx.strokeStyle = SETTINGS.particleColor;
         ctx.lineWidth = p.size * 1.6;
         ctx.lineCap = "round";

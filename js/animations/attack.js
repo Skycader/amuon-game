@@ -25,6 +25,10 @@ function attackParamsForDrag(dist) {
 
 const attackIndexPool = [];
 function triggerAttack(nx, ny, dist) {
+  if (currentWeapon === "katana") {
+    fireKatanaCut(nx, ny, dist);
+    return;
+  }
   if (currentWeapon === "spear") {
     fireSpear(nx, ny, dist);
     sfx.spear(spearThrowParams(dist).straight);
