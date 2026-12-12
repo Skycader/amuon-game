@@ -26,7 +26,7 @@ let landFx = { phase: "idle", t: 0, impact: 0 }; // idle|burst|spiral
 const pointer = {
   screenX: 0,
   screenY: 0,
-  down: false, // ЛКМ — уплотнение роя
+  down: false, // ЛКМ — шквал ударов
   aiming: false, // ПКМ — вихрь / удар
   aimHold: 0, // сек удержания ПКМ
   aimAnchorX: 0,

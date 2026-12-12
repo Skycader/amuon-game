@@ -39,6 +39,13 @@ function updateSwarm(dt) {
     sprintOn,
   );
   const vbAny = Math.max(vBlend, sprintVortexBlend);
+  // ЛКМ: шквал ударов (не при прицеливании ПКМ, не в парашюте/заряде)
+  updateBarrage(
+    dt,
+    pointer.down && !pointer.aiming && !underChute && !charging,
+    bodyX,
+    bodyY,
+  );
   // жёсткий перенос: на спринте частицы едут вместе с героем без отставания
   let pdx = 0,
     pdy = 0;
@@ -208,6 +215,8 @@ function updateSwarm(dt) {
         }
         if (ffBlend > 0.001 && p.mode === "follow") _target.y += ffShift;
         if (p.spearOn && p.mode === "follow") spearTarget(p, sw, _target);
+        if (p.mode === "follow" && !p.spearOn) barrageTarget(p, _target);
+        else p.fistOn = false;
       }
       tx = _target.x;
       ty = _target.y;
@@ -292,6 +301,12 @@ function updateSwarm(dt) {
         p.y += (p.spearTy - p.y) * k;
         p.vx = player.vx;
         p.vy = player.vy;
+      }
+      if (p.fistOn && !atk && !rigid && barrageBlend > 0.02) {
+        // комок-кулак резко догоняет цель
+        const bk = Math.min(1, SETTINGS.barrage.snap * barrageBlend * dt);
+        p.x += (tx - p.x) * bk;
+        p.y += (ty - p.y) * bk;
       }
       if (denseOn && dw > 0.05) {
         const sk = Math.min(1, SETTINGS.denseSnap * dw * dt);
