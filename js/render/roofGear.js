@@ -12,29 +12,77 @@ function drawRoofGear() {
 
     ctx.save();
     ctx.translate(sx + (g.shake > 0 ? (Math.random() - 0.5) * 3 * g.shake : 0), by);
-    if (g.dead) drawGearStump(g, u);
-    else if (g.type === "dish") drawDish(g, u);
-    else if (g.type === "antenna") drawAntenna(g, u);
-    else drawVent(g, u, steamH);
+    if (g.dead) drawGearWreck(g, u);
+    else if (g.type === "dish") { if (g.lean) ctx.rotate(g.lean); drawDish(g, u); }
+    else if (g.type === "antenna") { if (g.lean) ctx.rotate(g.lean); drawAntenna(g, u); }
+    else { if (g.lean) ctx.rotate(g.lean * 0.4); drawVent(g, u, steamH); }
     ctx.restore();
   }
 }
 
-// сломанное основание — что осталось после разрушения
-function drawGearStump(g, u) {
-  ctx.fillStyle = "#16282f";
-  const w = Math.min(g.w, 0.9 * u) * 0.7;
-  ctx.fillRect(-w / 2, -0.22 * u, w, 0.22 * u);
-  ctx.fillStyle = "#223a43";
+// покорёженный остов: плита, изогнутый оборванный корень, тОрчащая арматура
+function drawGearWreck(g, u) {
+  const rnd = facadeRand((g.seed * 1e6) | 0);
+  const w = Math.min(g.w, 1.1 * u);
+  ctx.fillStyle = g.type === "vent" ? "#183039" : "#3b4f56";
+  ctx.fillRect(-w * 0.45, -4, w * 0.9, 4);
+  if (g.type === "vent") {
+    // рваный низ короба с зубцами и обнажённой пустотой
+    const bw = g.w * 0.95;
+    const bh = g.h * 0.38;
+    ctx.fillStyle = "#22414b";
+    ctx.beginPath();
+    ctx.moveTo(-bw / 2, -4);
+    let x = -bw / 2;
+    ctx.lineTo(x, -bh);
+    while (x < bw / 2) {
+      x += bw / 7;
+      ctx.lineTo(x, -bh * (0.45 + rnd() * 0.75));
+    }
+    ctx.lineTo(bw / 2, -4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#0b171c";
+    ctx.fillRect(-bw * 0.28, -bh * 0.8, bw * 0.5, bh * 0.7);
+    ctx.strokeStyle = "#6fa3ae";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-bw * 0.1, -bh * 0.5);
+    ctx.lineTo(bw * 0.18, -bh * 0.9);
+    ctx.stroke();
+    return;
+  }
+  // стойка/мачта: изогнута и обломана на высоте трети
+  const hh = g.h * (0.28 + rnd() * 0.15);
+  const bend = (rnd() < 0.5 ? -1 : 1) * (0.25 + rnd() * 0.3);
+  ctx.strokeStyle = "#8ea3a9";
+  ctx.lineWidth = 4;
   ctx.beginPath();
-  ctx.moveTo(-w * 0.3, -0.22 * u);
-  ctx.lineTo(-w * 0.1, -0.4 * u);
-  ctx.lineTo(w * 0.05, -0.26 * u);
-  ctx.lineTo(w * 0.28, -0.35 * u);
-  ctx.lineTo(w * 0.3, -0.22 * u);
-  ctx.closePath();
-  ctx.fill();
+  ctx.moveTo(0, -4);
+  ctx.lineTo(0, -hh * 0.55);
+  ctx.lineTo(bend * hh, -hh);
+  ctx.stroke();
+  ctx.strokeStyle = "#5e747b";
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.moveTo(-0.18 * u, -4);
+  ctx.lineTo(-0.04 * u, -hh * 0.4);
+  ctx.moveTo(0.14 * u, -4);
+  ctx.lineTo(0.22 * u, -hh * 0.3);
+  ctx.lineTo(0.3 * u, -hh * 0.1);
+  ctx.stroke();
+  // пара оборванных прутьев на изогнутом конце
+  ctx.strokeStyle = "#a9bcc1";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  const ex = bend * hh;
+  ctx.moveTo(ex - 0.16 * u, -hh - 0.05 * u);
+  ctx.lineTo(ex + 0.12 * u, -hh + 0.04 * u);
+  ctx.moveTo(ex - 0.06 * u, -hh - 0.14 * u);
+  ctx.lineTo(ex + 0.04 * u, -hh + 0.1 * u);
+  ctx.stroke();
 }
+
 
 // бытовая спутниковая тарелка ~60 см: короткая труба + кронштейн + чаша с конвертером
 function drawDish(g, u) {

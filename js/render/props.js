@@ -169,7 +169,29 @@ function drawJunk() {
       ctx.save();
       ctx.translate(sx, sy);
       ctx.rotate(p.rot);
-      if (p.shape === "lens") {
+      if (p.shape === "bowl") {
+        ctx.beginPath();
+        ctx.ellipse(0, 0, p.w / 2, p.h / 2, 0, 0, Math.PI);
+        ctx.fill();
+        ctx.fillStyle = "#eef3f4";
+        ctx.beginPath();
+        ctx.ellipse(0, 0, p.w / 2, p.h / 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (p.shape === "mesh") {
+        ctx.globalAlpha *= 0.35;
+        ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        ctx.globalAlpha /= 0.35;
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let k = 0; k <= 4; k++) {
+          ctx.moveTo(-p.w / 2 + (k / 4) * p.w, -p.h / 2);
+          ctx.lineTo(-p.w / 2 + (k / 4) * p.w, p.h / 2);
+          ctx.moveTo(-p.w / 2, -p.h / 2 + (k / 4) * p.h);
+          ctx.lineTo(p.w / 2, -p.h / 2 + (k / 4) * p.h);
+        }
+        ctx.stroke();
+      } else if (p.shape === "lens") {
         ctx.beginPath();
         ctx.arc(0, 0, p.w / 2, 0, Math.PI * 2);
         ctx.fill();

@@ -25,9 +25,18 @@ function updateRoofGear(dt) {
       g.hitX = p.x;
       g.hitY = p.y;
       g.shake = 1;
+      if (g.dmg > c.hp * 0.2 && Math.random() < 0.05) gearSpark(p.x, p.y, 1, 260);
       sfx.hit("gear", gx, sp / 2200);
       if (sp > c.dmgMinSpeed) g.dmg += (sp - c.dmgMinSpeed) * c.dmgK;
     }
-    if (g.dmg >= c.hp) breakGear(g);
+    const frac = g.dmg / c.hp;
+    const st = SETTINGS.roofGear.stages;
+    while ((g.stage || 0) < st.length && frac >= st[g.stage || 0] && frac < 1) {
+      g.stage = (g.stage || 0) + 1;
+      gearDamageStage(g);
+    }
+    // крен нарастает с уроном и раскачивается от ударов
+    g.lean = Math.min(1, frac) * SETTINGS.roofGear.maxLean * (g.flip || 1);
+    if (frac >= 1) breakGear(g);
   }
 }
