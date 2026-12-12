@@ -33,20 +33,20 @@ pushSkyBand(34, 0.75, 0.45);
 // период тайлинга слоёв города (для сильного отдаления)
 const SKY_SPAN = WORLD_W + 380;
 
-// звёзды: u,v ∈ [0,1) — доли экрана; depth — глубина параллакса
-const stars = [];
-for (let i = 0; i < 380; i++) {
-  const big = Math.random() < 0.06;
-  const m = Math.random();
-  stars.push({
-    u: Math.random(),
-    v: Math.random(),
-    depth: 0.4 + Math.random() * 1.2,
-    r: big ? 2 + Math.random() * 0.8 : 0.8 + Math.random() * 1.1,
-    a: big ? 0.95 : 0.3 + Math.random() * 0.55,
-    speed: 0.8 + Math.random() * 2.6,
-    phase: Math.random() * 6.28,
-    big,
-    tint: m < 0.7 ? "#e6f4ff" : m < 0.85 ? "#bfe9ff" : "#ffe9c8",
-  });
-}
+// звёзды в полярных координатах вокруг центра экрана (как в perk-tree):
+// все медленно вращаются с одной скоростью — небесная сфера
+const STAR_ROT_SPEED = 0.008; // рад/с
+const stars = (() => {
+  let seed = 0xcafe1234;
+  const rnd = () => {
+    seed = (1664525 * seed + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  return Array.from({ length: 160 }, () => ({
+    r: 0.05 + rnd() * 0.95, // доля диагонали экрана
+    ang: rnd() * Math.PI * 2,
+    sz: rnd() < 0.14 ? 1.5 : 1,
+    ph: rnd() * Math.PI * 2,
+    tw: 0.28 + rnd() * 0.48,
+  }));
+})();

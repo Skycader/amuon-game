@@ -17,37 +17,32 @@ function drawSky() {
   ctx.fillRect(0, horizon - 120, VW, 180);
 }
 
-// звёздное небо: рисуется в экранных px (не масштабируется зумом), очень
-// далёкий параллакс, мерцает, у горизонта тускнеет. Луны нет.
+// звёздное небо: крошечные холодные точки, медленно вращающиеся вокруг
+// центра экрана; мерцает только яркость. Рисуется в экранных px
+// (зум не трогает), у горизонта гаснут. Луны нет.
 function drawStars() {
   const horizon = (GROUND_Y() - camera.y) * zoom;
   if (horizon < 4) return;
+  const cx0 = W / 2;
+  const cy0 = H / 2;
+  const diag = Math.sqrt(cx0 * cx0 + cy0 * cy0) * 1.05;
   const fadeLen = Math.max(120, H * 0.45);
-  const px = camera.x * 0.03 * zoom;
-  const py = camera.y * 0.03 * zoom;
   const t = performance.now() * 0.001;
+  const ca = Math.cos(t * STAR_ROT_SPEED);
+  const sa = Math.sin(t * STAR_ROT_SPEED);
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   for (let i = 0; i < stars.length; i++) {
     const s = stars[i];
-    let x = (s.u * W - px * s.depth) % W;
-    if (x < 0) x += W;
-    let y = (s.v * H - py * s.depth) % H;
-    if (y < 0) y += H;
-    if (y > horizon) continue;
+    const lx = Math.cos(s.ang) * s.r * diag;
+    const ly = Math.sin(s.ang) * s.r * diag;
+    const x = cx0 + lx * ca - ly * sa;
+    const y = cy0 + lx * sa + ly * ca;
+    if (x < 0 || x > W || y < 0 || y > horizon) continue;
     const fade = Math.min(1, (horizon - y) / fadeLen);
-    const tw = 0.65 + 0.35 * Math.sin(t * s.speed + s.phase);
-    const a = s.a * tw * fade;
-    if (a < 0.03) continue;
-    ctx.globalAlpha = a;
-    ctx.fillStyle = s.tint;
-    ctx.fillRect(x - s.r / 2, y - s.r / 2, s.r, s.r);
-    if (s.big) {
-      // яркие звёзды: маленький крест-блик
-      ctx.globalAlpha = a * 0.45;
-      ctx.fillRect(x - s.r * 2.2, y - 0.4, s.r * 4.4, 0.8);
-      ctx.fillRect(x - 0.4, y - s.r * 2.2, 0.8, s.r * 4.4);
-    }
+    const fl = 0.3 + 0.7 * Math.abs(Math.sin(t * s.tw + s.ph));
+    ctx.fillStyle = "rgba(160,220,255," + (fl * 0.55 * fade).toFixed(3) + ")";
+    ctx.fillRect(x, y, s.sz, s.sz);
   }
   ctx.restore();
 }
