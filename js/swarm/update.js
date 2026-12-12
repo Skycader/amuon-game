@@ -73,7 +73,7 @@ function updateSwarm(dt) {
   const dBlend = densifyBlend;
   const densify = dBlend > 0.02;
 
-  const denseWant = (pointer.down || keys.sprint) && !underChute ? 1 : 0;
+  const denseWant = (keys.dense || keys.sprint) && !underChute ? 1 : 0;
   // линейный прогресс: волны сжатия растянуты по времени равномерно
   const denseStep =
     dt / (denseWant ? SETTINGS.denseInTime : SETTINGS.denseOutTime);
@@ -157,6 +157,7 @@ function updateSwarm(dt) {
     charging,
   };
 
+  spearFlightStep();
   updateSpear(
     dt,
     currentWeapon === "spear" && pointer.aiming && !underChute && !charging,
@@ -277,18 +278,13 @@ function updateSwarm(dt) {
         p.vx *= s;
         p.vy *= s;
       }
+      if (rigid && p.spearG) p.vy += p.spearG * dt;
       p.prevX = p.x;
       p.prevY = p.y;
       p.x += p.vx * dt;
       p.y += p.vy * dt;
+      if (rigid && spearCollide(p)) continue;
 
-      if (rigid) {
-        const surf = spearSurfaceHit(p);
-        if (surf) {
-          spearShatter(p, surf);
-          continue;
-        }
-      }
       if (p.spearOn && p.mode === "follow") {
         // жёсткая посадка на линию копья: едет с героем, без разброса
         const k = Math.min(1, 28 * dt * spearForm);

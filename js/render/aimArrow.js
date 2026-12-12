@@ -38,8 +38,25 @@ function drawAimArrow() {
   ctx.lineTo(sx1, sy1);
   ctx.stroke();
 
-  // у копья конуса разброса нет — летит тонкой линией
-  if (currentWeapon !== "spear") {
+  // у копья конуса разброса нет — вместо него пунктир траектории броска
+  if (currentWeapon === "spear") {
+    const S = SETTINGS.spear;
+    const tp = spearThrowParams(dist);
+    const mid = S.offset + S.length * 0.5;
+    const pts = spearTrace(ax + nx * mid, ay + ny * mid, nx, ny, tp, 140);
+    ctx.save();
+    ctx.globalAlpha *= 0.9;
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 5]);
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x - camera.x, pts[0].y - camera.y);
+    for (let i = 1; i < pts.length; i++) {
+      ctx.lineTo(pts[i].x - camera.x, pts[i].y - camera.y);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  } else {
     const { spreadAngle } = attackParamsForDrag(dist);
     const coneLen = len * 0.92;
     const leftAngle = angle - spreadAngle / 2;

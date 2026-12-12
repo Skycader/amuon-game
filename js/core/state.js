@@ -5,6 +5,7 @@ const keys = {
   jump: false,
   down: false,
   sprint: false,
+  dense: false, // F — плотная сфера
   pulse: false, // SPACE — взмах купола
 };
 let currentWeapon = "blob"; // blob (сгусток) | spear (копьё)

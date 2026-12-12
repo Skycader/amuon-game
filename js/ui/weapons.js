@@ -11,6 +11,9 @@ function setWeapon(name) {
   if (name !== "blob" && name !== "spear") return;
   if (currentWeapon !== name && typeof spearClear === "function") spearClear();
   currentWeapon = name;
+  try {
+    localStorage.setItem("amion.weapon", name);
+  } catch (e) {}
   const item = weaponPanel.querySelector('.wp-item[data-weapon="' + name + '"]');
   if (item) weaponCur.innerHTML = item.querySelector(".wp-icon").innerHTML;
   weaponItems.forEach((el) =>
@@ -21,4 +24,10 @@ function setWeapon(name) {
 weaponItems.forEach((el) =>
   el.addEventListener("click", () => setWeapon(el.dataset.weapon)),
 );
-setWeapon("blob");
+{
+  let saved = null;
+  try {
+    saved = localStorage.getItem("amion.weapon");
+  } catch (e) {}
+  setWeapon(saved === "spear" ? "spear" : "blob");
+}

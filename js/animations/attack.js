@@ -26,7 +26,7 @@ function attackParamsForDrag(dist) {
 const attackIndexPool = [];
 function triggerAttack(nx, ny, dist) {
   if (currentWeapon === "spear") {
-    fireSpear(nx, ny);
+    fireSpear(nx, ny, dist);
     return;
   }
   // бьют только частицы, следующие за героем

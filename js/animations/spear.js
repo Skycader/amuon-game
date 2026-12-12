@@ -94,33 +94,75 @@ function spearTarget(p, sw, out) {
   out.stiff += (SETTINGS.stiffness * S.stiffMult - out.stiff) * f;
 }
 
-// поверхность, которую летящая частица пересекла сверху за этот кадр
-function spearSurfaceHit(p) {
+// 0..1: насколько бросок «прямой». Далеко от героя — 1 (летит как луч),
+// ближе — слабее бросок и баллистическая дуга
+function spearStraightness(dist) {
+  const S = SETTINGS.spear;
+  const span = SETTINGS.attackMaxDragDistance - SETTINGS.attackMinDragDistance;
+  const t = span > 0 ? (dist - SETTINGS.attackMinDragDistance) / span : 1;
+  return Math.max(0, Math.min(1, t / S.straightAt));
+}
+
+// параметры броска по расстоянию курсора от героя
+function spearThrowParams(dist) {
+  const S = SETTINGS.spear;
+  const k = spearStraightness(dist);
+  const e = k * k * (3 - 2 * k);
+  return {
+    speed: S.minSpeed + (S.speed - S.minSpeed) * e,
+    gravity: S.gravity * (1 - e),
+    life: S.ballisticLife + (S.life - S.ballisticLife) * e,
+    straight: e,
+  };
+}
+
+// отрезок (x0,y0)->(x1,y1) пересёк поверхность сверху
+function spearSurfaceSeg(x0, y0, x1, y1) {
   const list = solidSurfaces();
   for (let i = 0; i < list.length; i++) {
     const s = list[i];
-    if (p.x < s.x || p.x > s.x + s.w) continue;
-    if (p.prevY <= s.y && p.y >= s.y) return s;
+    if (x1 < s.x || x1 > s.x + s.w) continue;
+    if (y0 <= s.y && y1 >= s.y) return s;
   }
   return null;
 }
 
-// копьё врезалось в землю: все его частицы разлетаются веером
-function spearShatter(hit, surf) {
+// отрезок вошёл в здание сбоку: { x, y, nx } или null
+function spearWallSeg(x0, y0, x1, y1) {
+  if (!SETTINGS.spear.breakOnBuildings) return null;
+  for (let i = 0; i < buildings.length; i++) {
+    const b = buildings[i];
+    if (y1 <= b.y) continue;
+    const r = b.x + b.w;
+    if (x0 < b.x && x1 >= b.x) {
+      return { x: b.x, y: y1, nx: -1 };
+    }
+    if (x0 > r && x1 <= r) {
+      return { x: r, y: y1, nx: 1 };
+    }
+  }
+  return null;
+}
+
+function spearSurfaceHit(p) {
+  return spearSurfaceSeg(p.prevX, p.prevY, p.x, p.y);
+}
+
+// копьё врезалось: все его частицы разлетаются веером от точки удара
+// (nx, ny — нормаль поверхности наружу)
+function spearShatter(hx, hy, nx, ny) {
   const S = SETTINGS.spear;
-  const hx = hit.x;
-  const hy = surf.y;
-  const dirX = Math.sign(hit.vx) || 1;
+  const base = Math.atan2(ny, nx);
   for (let i = 0; i < particles.length; i++) {
     const q = particles[i];
     if (!(q.spearLife > 0)) continue;
     q.spearLife = 0;
+    q.spearG = 0;
     q.mode = "follow";
-    // веер вверх от точки удара, с уклоном по ходу копья
-    const th = -Math.PI / 2 + dirX * 0.35 + (Math.random() - 0.5) * 2.4;
+    const th = base + (Math.random() - 0.5) * 2.4;
     const sp = S.shatterSpeed * (0.35 + Math.random() * 0.9);
-    q.x = hx + (Math.random() - 0.5) * 14;
-    q.y = hy - 1 - Math.random() * 3;
+    q.x = hx + nx * 2 + (Math.random() - 0.5) * 14 * Math.abs(ny);
+    q.y = hy + ny * 2 - Math.random() * 3 * Math.abs(ny) + (Math.random() - 0.5) * 14 * Math.abs(nx);
     q.prevX = q.x;
     q.prevY = q.y;
     q.vx = Math.cos(th) * sp;
@@ -128,15 +170,14 @@ function spearShatter(hit, surf) {
     attackInertiaStart(q);
     q.atkFlightMax = S.shatterFlight * (0.6 + Math.random() * 0.8);
   }
-  const n = S.shatterSparks;
-  for (let i = 0; i < n; i++) {
-    const th = -Math.PI / 2 + (Math.random() - 0.5) * 2.6;
+  for (let i = 0; i < S.shatterSparks; i++) {
+    const th = base + (Math.random() - 0.5) * 2.6;
     const sp = 200 + Math.random() * 700;
     const life = 0.3 + Math.random() * 0.5;
     junk.push({
       kind: "spark",
-      x: hx + (Math.random() - 0.5) * 20,
-      y: hy - 2,
+      x: hx + nx * 2 + (Math.random() - 0.5) * 20 * Math.abs(ny),
+      y: hy + ny * 2 + (Math.random() - 0.5) * 20 * Math.abs(nx),
       vx: Math.cos(th) * sp,
       vy: Math.sin(th) * sp,
       rot: 0,
@@ -152,8 +193,95 @@ function spearShatter(hit, surf) {
   }
 }
 
-function fireSpear(nx, ny) {
+// проверка столкновений летящей частицы копья (земля/крыши — сверху, здания — сбоку)
+function spearCollide(p) {
+  const surf = spearSurfaceHit(p);
+  if (surf) {
+    spearShatter(p.x, surf.y, 0, -1);
+    return true;
+  }
+  const w = spearWallSeg(p.prevX, p.prevY, p.x, p.y);
+  if (w) {
+    spearShatter(w.x, w.y, w.nx, 0);
+    return true;
+  }
+  return false;
+}
+
+// баллистическое копьё поворачивается вдоль вектора скорости: только позиции вокруг центра
+// (скорости не трогаем — центр идёт ровно по пунктиру)
+const spearGroupAng = {};
+let spearGroupSeq = 0;
+function spearFlightStep() {
+  const g = {};
+  for (let i = 0; i < particles.length; i++) {
+    const p = particles[i];
+    if (!(p.spearLife > 0) || !p.spearG) continue;
+    const o = g[p.spearGrp] || (g[p.spearGrp] = { n: 0, x: 0, y: 0, vx: 0, vy: 0 });
+    o.n++;
+    o.x += p.x;
+    o.y += p.y;
+    o.vx += p.vx;
+    o.vy += p.vy;
+  }
+  for (const k in spearGroupAng) if (!g[k]) delete spearGroupAng[k];
+  for (const k in g) {
+    const o = g[k];
+    const cx = o.x / o.n;
+    const cy = o.y / o.n;
+    const ang = Math.atan2(o.vy, o.vx);
+    const prev = spearGroupAng[k] === undefined ? ang : spearGroupAng[k];
+    let da = ang - prev;
+    while (da > Math.PI) da -= Math.PI * 2;
+    while (da < -Math.PI) da += Math.PI * 2;
+    spearGroupAng[k] = ang;
+    if (Math.abs(da) < 1e-5) continue;
+    const c = Math.cos(da);
+    const s = Math.sin(da);
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i];
+      if (!(p.spearLife > 0) || !p.spearG || String(p.spearGrp) !== k) continue;
+      const rx = p.x - cx;
+      const ry = p.y - cy;
+      p.x = cx + rx * c - ry * s;
+      p.y = cy + rx * s + ry * c;
+    }
+  }
+}
+
+// траектория броска от центра копья (для превью дуги и тестов)
+function spearTrace(cx, cy, nx, ny, tp, steps) {
+  const pts = [{ x: cx, y: cy }];
+  let x = cx, y = cy;
+  let vx = nx * tp.speed;
+  let vy = ny * tp.speed;
+  const dt = 1 / 60;
+  for (let i = 0; i < steps; i++) {
+    vy += tp.gravity * dt;
+    const x0 = x, y0 = y;
+    x += vx * dt;
+    y += vy * dt;
+    const surf = spearSurfaceSeg(x0, y0, x, y);
+    if (surf) {
+      pts.push({ x, y: surf.y, hit: true });
+      break;
+    }
+    const w = spearWallSeg(x0, y0, x, y);
+    if (w) {
+      pts.push({ x: w.x, y: w.y, hit: true });
+      break;
+    }
+    pts.push({ x, y });
+    if (i * dt > tp.life) break;
+  }
+  return pts;
+}
+
+function fireSpear(nx, ny, dist) {
   const S = SETTINGS.spear;
+  const tp = spearThrowParams(dist === undefined ? 1e9 : dist);
+  const grp = ++spearGroupSeq;
+  spearGroupAng[grp] = Math.atan2(ny, nx);
   for (let i = 0; i < spearSet.length; i++) {
     const p = spearSet[i];
     p.spearOn = false;
@@ -166,12 +294,13 @@ function fireSpear(nx, ny) {
     }
     p.prevX = p.x;
     p.prevY = p.y;
-    const sp = S.speed;
-    p.vx = nx * sp;
-    p.vy = ny * sp;
+    p.vx = nx * tp.speed;
+    p.vy = ny * tp.speed;
     attackInertiaStart(p);
-    p.atkFlightMax = S.flight;
-    p.spearLife = S.life;
+    p.atkFlightMax = Math.max(S.flight, tp.life);
+    p.spearLife = tp.life;
+    p.spearG = tp.gravity;
+    p.spearGrp = grp;
   }
   spearSet.length = 0;
   spearActive = false;

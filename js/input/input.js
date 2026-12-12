@@ -5,11 +5,13 @@ function mapKey(code, key) {
   if (code === "KeyS" || code === "ArrowDown") return "down";
   if (code === "Space") return "jump"; // прыжок / парашют
   if (code === "KeyW" || code === "ArrowUp") return "pulse"; // взмах купола
+  if (code === "KeyF") return "dense"; // плотная сфера
   if (code === "ShiftLeft" || code === "ShiftRight") return "sprint";
   const k = (key || "").toLowerCase();
   if (k === "a" || k === "ф") return "left";
   if (k === "d" || k === "в") return "right";
   if (k === "s" || k === "ы") return "down";
+  if (k === "f" || k === "а") return "dense";
   if (k === "w" || k === "ц") return "pulse";
   if (k === " ") return "jump";
   return null;
@@ -35,6 +37,7 @@ window.addEventListener("blur", () => {
     keys.jump =
     keys.down =
     keys.sprint =
+    keys.dense =
     keys.pulse =
       false;
   pointer.down = false;
