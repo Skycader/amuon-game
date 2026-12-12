@@ -83,6 +83,17 @@ Object.assign(sfx, {
     aNoise({ filter: "lowpass", f0: 700, f1: 200, dur: 0.25, vol: 0.2 * sp.g, at: 0.45, pan: sp.pan });
   },
 
+  // столб перебит: лязг металла, искры проводов
+  postBreak(x) {
+    const sp = aSpace(x);
+    if (sp.g < 0.03 || !aOk("impact", "postBreak", 0.1)) return;
+    aNoise({ f0: 2600, f1: 700, q: 1.2, dur: 0.3, vol: 0.3 * sp.g, pan: sp.pan });
+    aTone({ type: "square", f0: 190, f1: 60, dur: 0.25, vol: 0.14 * sp.g, pan: sp.pan });
+    aTone({ f0: 100, f1: 42, dur: 0.3, vol: 0.32 * sp.g, pan: sp.pan });
+    aNoise({ filter: "highpass", f0: 4500, dur: 0.22, vol: 0.14 * sp.g, at: 0.04, pan: sp.pan });
+    aTone({ f0: 80, f1: 38, dur: 0.3, vol: 0.3 * sp.g, at: 0.5, pan: sp.pan });
+  },
+
   // скамейка разбита: треск досок
   benchBreak(x) {
     const sp = aSpace(x);

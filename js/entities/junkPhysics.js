@@ -1,13 +1,14 @@
 // удары роя по лежащему и летящему хламу: быстрая частица будит обломок
 // (grounded снимается) и передаёт ему импульс и вращение
-function kickJunk(j, vx, vy, hx, hy) {
+function kickJunk(j, vx, vy, hx, hy, spinLim) {
   const J = SETTINGS.props.junk;
+  const lim = spinLim || (j.kind === "plank" ? 14 : 40);
   j.grounded = false;
   j.settleTo = undefined;
   j.vx = vx;
   j.vy = vy;
   const arm = j.x - hx;
-  j.spin = Math.max(-40, Math.min(40, (arm * vy - (j.y - hy) * vx) * 0.002 + (Math.random() - 0.5) * 14));
+  j.spin = Math.max(-lim, Math.min(lim, (arm * vy - (j.y - hy) * vx) * 0.002 + (Math.random() - 0.5) * 14));
   const sp = Math.hypot(j.vx, j.vy);
   if (sp > J.maxSpeed) {
     j.vx *= J.maxSpeed / sp;
@@ -15,12 +16,13 @@ function kickJunk(j, vx, vy, hx, hy) {
   }
 }
 
-function junkParticleHits() {
+function junkParticleHits(dt) {
   const J = SETTINGS.props.junk;
   const P = SETTINGS.parks;
   for (let i = 0; i < junk.length; i++) {
     const j = junk[i];
-    if (j.kind === "spark" || Math.abs(j.x - player.x) > 900) continue;
+    if (j.kcd > 0) j.kcd -= dt;
+    if (j.kind === "spark" || j.kind === "log" || Math.abs(j.x - player.x) > 900) continue;
     const leaf = j.kind === "leaf";
     const minSp = leaf ? P.leafHitMinSpeed : J.hitMinSpeed;
     const rr = j.r + 5;
@@ -55,6 +57,33 @@ function logBottom(p) {
 // ближайший «лежачий» угол — кратный PI (длина горизонтально)
 function flatTarget(p) {
   return Math.round(p.rot / Math.PI) * Math.PI;
+}
+
+// спиленный ствол падает как дерево: поворот вокруг пня (pivot), ускорение от
+// тяжести, одно-два глухих касания земли и покой. Рой и частицы его не трогают.
+function stepLog(p, dt, gy) {
+  const L = p.len;
+  const maxA = Math.PI * 0.98;
+  p.om += Math.min(40, (SETTINGS.props.junk.gravity * 1.5 * Math.sin(p.ang)) / L + 1.2) * dt;
+  p.om = Math.min(p.om, 7);
+  p.ang += p.om * dt;
+  const cosEnd = (p.py - gy + p.w / 2) / L; // конец касается земли
+  if (cosEnd < 1 && p.ang > Math.acos(Math.max(-1, cosEnd)) || p.ang > maxA) {
+    p.ang = Math.min(maxA, Math.acos(Math.max(-1, Math.min(1, cosEnd))));
+    if (p.om > 2.4) {
+      p.om *= -0.2;
+      p.hits = (p.hits || 0) + 1;
+      if (p.hits === 1) logThud(p);
+    } else {
+      p.om = 0;
+      p.grounded = true;
+    }
+  }
+  const dx = p.side * Math.sin(p.ang);
+  const dy = -Math.cos(p.ang);
+  p.x = p.px + (dx * L) / 2;
+  p.y = p.py + (dy * L) / 2;
+  p.rot = Math.atan2(dy, dx);
 }
 
 // лист планирует: падает с небольшой предельной скоростью, дрейфует и покачивается
@@ -96,7 +125,7 @@ function stepLeaf(p, dt, surfaces, gy) {
 // обломки: треугольники и кружки, живут junk.life сек и плавно испаряются
 function updateJunk(dt, surfaces) {
   const J = SETTINGS.props.junk;
-  junkParticleHits();
+  junkParticleHits(dt);
   const gy = GROUND_Y();
   for (let i = junk.length - 1; i >= 0; i--) {
     const p = junk[i];
@@ -109,6 +138,10 @@ function updateJunk(dt, surfaces) {
     if (p.grounded) continue;
     if (p.kind === "leaf") {
       stepLeaf(p, dt, surfaces, gy);
+      continue;
+    }
+    if (p.kind === "log") {
+      stepLog(p, dt, gy);
       continue;
     }
 

@@ -19,12 +19,13 @@ function pkPush(o) {
 }
 
 // щепка-стержень или опилочная крошка из точки (wx, wy)
-function pkSplinter(wx, wy, dirX, dirY, power, spread) {
+function pkSplinter(wx, wy, dirX, dirY, power, spread, size, colors) {
   const rod = Math.random() < 0.55;
   const a = Math.atan2(dirY, dirX) + (Math.random() - 0.5) * spread;
   const m = (0.3 + Math.random() * 0.9) * power;
-  const w = 7 + Math.random() * 16;
-  const h = 1.8 + Math.random() * 2.2;
+  const sz = size || 1;
+  const w = (7 + Math.random() * 16) * sz;
+  const h = (1.8 + Math.random() * 2.2) * sz;
   if (rod) {
     pkPush({
       kind: "part",
@@ -39,7 +40,7 @@ function pkSplinter(wx, wy, dirX, dirY, power, spread) {
       spin: (Math.random() - 0.5) * 38,
       r: w / 2,
       rb: Math.max(1.5, h / 2),
-      color: brPick(WOOD_CORE),
+      color: brPick(colors || WOOD_CORE),
     });
   } else {
     const r = 1 + Math.random() * 1.8;
@@ -51,7 +52,7 @@ function pkSplinter(wx, wy, dirX, dirY, power, spread) {
       vy: Math.sin(a) * m * 0.8 - Math.random() * 160,
       r,
       rb: r,
-      color: brPick(WOOD_CORE),
+      color: brPick(colors || WOOD_CORE),
     });
   }
 }
@@ -114,6 +115,73 @@ function shedLeaves(t, n, hx, hy, vx, vy) {
   }
 }
 
+// спиленный ствол / столб падает вокруг пня (pivot): ровно, одним махом,
+// один-два глухих удара о землю и покой. fixture: "arms" | "lamp" | null
+function pushFallingLog(px, py, len, w, side, color, cap, fixture, om0) {
+  pkPush({
+    kind: "log",
+    x: px,
+    y: py - len / 2,
+    px,
+    py,
+    side,
+    ang: 0.03,
+    om: om0 || 0.4,
+    len,
+    w,
+    r: len / 2,
+    rb: w / 2,
+    rot: -Math.PI / 2,
+    t: 0,
+    color,
+    cap,
+    fixture,
+  });
+}
+
+// глухой удар упавшего ствола о землю: пыль и щепки у конца
+function logThud(p) {
+  const gy = GROUND_Y();
+  const ex = p.px + p.side * Math.sin(p.ang) * p.len;
+  sfx.hit("wood", ex, 1);
+  for (let i = 0; i < 5; i++) {
+    pkSplinter(ex, gy - 4, -p.side * 0.4 + (Math.random() - 0.5), -1, 260, 1.6);
+  }
+}
+
+// ствол целиком разлетается щепками: дерево превращается в пень + облако щепок
+function shatterTree(t, dirX, dirY, speed) {
+  const P = SETTINGS.parks;
+  const gy = GROUND_Y();
+  const stump = Math.min(t.top, P.minStumpM * CITY_PX_PER_M * 0.6);
+  const len = t.top - stump;
+  const n = Math.round((len / CITY_PX_PER_M) * P.shatterChipsPerM);
+  const power = Math.min(P.chopPower * 1.4, 500 + speed * 0.35);
+  for (let i = 0; i < n; i++) {
+    const hh = stump + Math.random() * len;
+    pkSplinter(
+      t.x + (Math.random() - 0.5) * TREE_TW,
+      gy - hh,
+      dirX * 0.9 + (Math.random() - 0.5) * 1.6,
+      dirY * 0.5 - 0.3 + (Math.random() - 0.5) * 1.4,
+      power,
+      1.8,
+      1.5,
+    );
+  }
+  if (t.crown) {
+    crownBurst(t, Math.round((t.r * P.leafPerR) / CITY_PX_PER_M), dirX, dirY, power);
+    t.crown = false;
+  }
+  t.cut = true;
+  t.top = stump;
+  t.dmg = 0;
+  t.cd = P.chopCooldown;
+  t.shake = 1;
+  sfx.treeChop(t.x);
+  trimJunk();
+}
+
 // рубим дерево на высоте hCut (px над землёй); dir — единичный вектор удара
 function chopTree(t, hCut, dirX, dirY, speed) {
   const P = SETTINGS.parks;
@@ -132,23 +200,9 @@ function chopTree(t, hCut, dirX, dirY, speed) {
 
   // верхняя часть ствола падает брёвном
   const side = dirX >= 0 ? 1 : -1;
-  const lvx = dirX * power * 0.2 + (Math.random() - 0.5) * 60;
-  const lvy = dirY * power * 0.25 - 140;
-  pkPush({
-    kind: "log",
-    x: t.x,
-    y: cutY - len / 2 - 2,
-    len,
-    w: TREE_TW,
-    r: len / 2,
-    rb: len / 2,
-    rot: Math.PI / 2 - side * 0.02,
-    spin: side * (1.6 + Math.random() * 2.2),
-    vx: lvx,
-    vy: lvy,
-    color: WOOD_BARK,
-    cap: brPick(WOOD_CORE),
-  });
+  const lvx = side * 90;
+  const lvy = -60;
+  pushFallingLog(t.x, cutY, len, TREE_TW, side, WOOD_BARK, brPick(WOOD_CORE), null, 0.5);
 
   // щепки и опилки из места среза
   const n = P.chips[0] + ((Math.random() * (P.chips[1] - P.chips[0] + 1)) | 0);

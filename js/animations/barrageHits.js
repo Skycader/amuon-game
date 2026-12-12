@@ -30,7 +30,7 @@ function barrageStrike(f, dirX, dirY) {
   // хлам и обломки (даже лежащие): выбиваются прочь веером, без флага hit
   for (let i = 0; i < junk.length; i++) {
     const j = junk[i];
-    if (j.kind === "spark" || Math.abs(j.x - x1) > 300) continue;
+    if (j.kind === "spark" || j.kind === "log" || Math.abs(j.x - x1) > 300) continue;
     const rr = R + j.r;
     const s = touch((x, y) => (x - j.x) * (x - j.x) + (y - j.y) * (y - j.y) <= rr * rr);
     if (s < 0) continue;

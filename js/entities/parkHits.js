@@ -12,6 +12,13 @@ function parkTreeTest(t, x, y, pad) {
   return Math.abs(x - t.x) <= TREE_TW / 2 + pad && y >= gy - t.top - pad && y <= gy;
 }
 
+// столб (фонарь или опора ЛЭП): узкий ствол, по высоте до текущей вершины
+function parkPostTest(q, x, y, pad) {
+  const gy = GROUND_Y();
+  const hw = Math.max(q.w, 8) / 2 + pad;
+  return Math.abs(x - q.x) <= hw && y >= gy - q.top - pad && y <= gy;
+}
+
 function parkBenchTest(b, x, y, pad) {
   const gy = GROUND_Y();
   return (
@@ -52,6 +59,17 @@ function parkSpearHit(p) {
       break;
     }
   }
+  for (let i = 0; i < postList.length; i++) {
+    const q = postList[i];
+    if (q.cd > 0 || Math.abs(q.x - p.x) > 60 + len) continue;
+    for (let s = 1; s <= steps; s++) {
+      const x = p.prevX + (dxs * s) / steps;
+      const y = p.prevY + (dys * s) / steps;
+      if (!parkPostTest(q, x, y, 3)) continue;
+      chopPost(q, gy - y, dirX, dirY, sp);
+      break;
+    }
+  }
   for (let i = 0; i < benchList.length; i++) {
     const b = benchList[i];
     if (b.dead || Math.abs(b.x - p.x) > BENCH_W + len) continue;
@@ -66,12 +84,23 @@ function parkSpearHit(p) {
 }
 
 // накопленный урон: рубит дерево там, куда пришёлся последний удар
-function treeDamage(t, amount, hx, hy, dirX, dirY, speed) {
+function treeDamage(t, amount, hx, hy, dirX, dirY, speed, shatter) {
   const P = SETTINGS.parks;
+  if (t.cd > 0) return;
   t.dmg += amount;
   t.shake = 1;
   if (t.crown && Math.random() < 0.6) shedLeaves(t, 1 + ((Math.random() * 3) | 0), hx, hy, dirX * speed, dirY * speed);
-  if (t.dmg >= P.tree.hp) chopTree(t, GROUND_Y() - hy, dirX, dirY, speed);
+  if (t.dmg < P.tree.hp) return;
+  if (shatter) shatterTree(t, dirX, dirY, speed);
+  else chopTree(t, GROUND_Y() - hy, dirX, dirY, speed);
+}
+
+function postDamage(q, amount, hy, dirX, dirY, speed) {
+  const P = SETTINGS.parks;
+  if (q.cd > 0) return;
+  q.dmg += amount;
+  q.shake = 1;
+  if (q.dmg >= P.post.hp) chopPost(q, GROUND_Y() - hy, dirX, dirY, speed);
 }
 
 function updateParks(dt) {
@@ -81,6 +110,11 @@ function updateParks(dt) {
     const t = treeList[i];
     if (t.shake > 0) t.shake = Math.max(0, t.shake - dt * 2.4);
     if (t.cd > 0) t.cd -= dt;
+  }
+  for (let i = 0; i < postList.length; i++) {
+    const q = postList[i];
+    if (q.shake > 0) q.shake = Math.max(0, q.shake - dt * 3);
+    if (q.cd > 0) q.cd -= dt;
   }
   for (let i = 0; i < benchList.length; i++) {
     const b = benchList[i];
@@ -110,6 +144,15 @@ function updateParks(dt) {
         treeDamage(t, (sp - P.tree.dmgMinSpeed) * P.tree.dmgK, p.x, p.y, p.vx / sp, p.vy / sp, sp);
       }
     }
+    for (let i = 0; i < postList.length; i++) {
+      const q = postList[i];
+      if (Math.abs(q.x - p.x) > 40 || !parkPostTest(q, p.x, p.y, p.size)) continue;
+      p.vx -= p.vx * R.particleRecoil;
+      p.vy -= p.vy * R.particleRecoil;
+      q.shake = 1;
+      sfx.hit("gear", q.x, sp / 2200);
+      if (sp > P.post.dmgMinSpeed) postDamage(q, (sp - P.post.dmgMinSpeed) * P.post.dmgK, p.y, p.vx / sp, p.vy / sp, sp);
+    }
     for (let i = 0; i < benchList.length; i++) {
       const b = benchList[i];
       if (b.dead || Math.abs(b.x - p.x) > BENCH_W) continue;
@@ -138,7 +181,17 @@ function parkBarrageStrike(touch, hx, hy, x1, dirX, dirY, R) {
     if (s < 0) continue;
     hit = true;
     sfx.hit("wood", t.x, 1);
-    treeDamage(t, P.tree.hp * B.dmgFrac * P.fistTreeMult, hx[s], hy[s], dirX, dirY, B.punchProp);
+    treeDamage(t, P.tree.hp * B.dmgFrac * P.fistTreeMult, hx[s], hy[s], dirX, dirY, B.punchProp, true);
+  }
+  for (let i = 0; i < postList.length; i++) {
+    const q = postList[i];
+    if (Math.abs(q.x - x1) > 260) continue;
+    const s = touch((x, y) => parkPostTest(q, x, y, R));
+    if (s < 0) continue;
+    hit = true;
+    sfx.hit("gear", q.x, 1);
+    gearSpark(hx[s], hy[s], 3, 420);
+    postDamage(q, P.post.hp * B.dmgFrac * P.fistPostMult, hy[s], dirX, dirY, B.punchProp);
   }
   for (let i = 0; i < benchList.length; i++) {
     const b = benchList[i];

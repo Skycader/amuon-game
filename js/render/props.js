@@ -185,6 +185,22 @@ function drawJunk() {
         ctx.fillRect(-p.len / 2, -p.w / 2, p.len, 2);
         ctx.fillStyle = p.cap;
         ctx.fillRect(-p.len / 2 - 1, -p.w / 2, 3, p.w);
+        if (p.fixture === "pole") {
+          // траверсы на вершине упавшего столба (вершина — локальный +x)
+          const u = CITY_PX_PER_M;
+          for (let k = 0; k < 2; k++) {
+            const lx = p.len / 2 - (0.25 + k * 0.45) * u;
+            const half = 0.95 * u * (k === 0 ? 1 : 0.7);
+            ctx.fillStyle = "#244650";
+            ctx.fillRect(lx - 1.5, -half, Math.max(3, 0.1 * u), half * 2);
+            ctx.fillStyle = "#2a5560";
+            ctx.fillRect(lx - 3, -half + 0.15 * u, 0.24 * u, 4);
+            ctx.fillRect(lx - 3, half - 0.15 * u - 4, 0.24 * u, 4);
+          }
+        } else if (p.fixture === "lamp") {
+          ctx.fillStyle = "#ffe08a";
+          ctx.fillRect(p.len / 2 - 3, -6, 6, 12);
+        }
       } else {
         ctx.strokeStyle = "rgba(0, 0, 0, 0.4)";
         ctx.lineWidth = 1;

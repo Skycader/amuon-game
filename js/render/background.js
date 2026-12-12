@@ -103,6 +103,20 @@ function drawSkyline() {
   }
 }
 
+// рваный срез столба или ствола: зубцы вверх — tx, y центр верха
+function drawStumpTop(tx, y, w, color) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(tx - w / 2, y + 5);
+  const n = 5;
+  for (let k = 0; k <= n; k++) {
+    ctx.lineTo(tx - w / 2 + (w * k) / n, y - 2 - (((k * 37 + Math.floor(y)) % 7) / 7) * 8 * (k % 2 ? 1 : 0.4));
+  }
+  ctx.lineTo(tx + w / 2, y + 5);
+  ctx.closePath();
+  ctx.fill();
+}
+
 function drawPoles() {
   const gy = GROUND_Y();
   const u = CITY_PX_PER_M; // пикселей в метре
@@ -113,10 +127,11 @@ function drawPoles() {
   for (const p of poles) {
     const sx = p.x - camera.x;
     const baseY = gy - camera.y;
-    const topY = baseY - p.h;
+    const topY = baseY - p.top;
     if (sx < -arm - 80 || sx > VW + arm + 80) continue;
     if (baseY < -40 || topY > VH + 40) continue;
-    const tx = sx + p.lean;
+    const jit = p.shake > 0 ? Math.sin(p.shake * 42) * p.shake * 3 : 0;
+    const tx = sx + p.lean * (p.top / p.h) + jit;
 
     // сужающаяся опора
     ctx.fillStyle = "#1a3a42";
@@ -130,8 +145,10 @@ function drawPoles() {
     ctx.fillStyle = "rgba(46, 230, 214, 0.12)";
     ctx.fillRect(Math.min(sx, tx) - bw / 2, topY, 2, baseY - topY);
 
+    if (p.cut) drawStumpTop(tx, topY, bw * (1 - 0.4 * (p.top / p.h)), "#9fb4ba");
+
     // траверсы (две), изоляторы на концах
-    for (let k = 0; k < 2; k++) {
+    for (let k = 0; k < (p.head ? 2 : 0); k++) {
       const cy = topY + (0.25 + k * 0.45) * u;
       const half = arm * (k === 0 ? 1 : 0.7);
       ctx.fillStyle = "#244650";
@@ -150,6 +167,7 @@ function drawPoles() {
   for (let i = 0; i < poles.length - 1; i++) {
     const a = poles[i];
     const b = poles[i + 1];
+    if (!a.head || !b.head) continue; // провода оборваны
     const ax0 = a.x + a.lean - camera.x;
     const bx0 = b.x + b.lean - camera.x;
     if (bx0 < -arm - 80 || ax0 > VW + arm + 80) continue;

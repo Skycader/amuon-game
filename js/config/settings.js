@@ -293,7 +293,11 @@ const SETTINGS = {
   parks: {
     tree: { hp: 100, dmgMinSpeed: 1000, dmgK: 0.0014 }, // рой: мало-помалу, копьё рубит сразу
     bench: { hp: 100, dmgMinSpeed: 800, dmgK: 0.0022 },
-    fistTreeMult: 1.2, // кулак: ~5 ударов рубят дерево
+    post: { hp: 100, dmgMinSpeed: 1100, dmgK: 0.0014 }, // фонари и опоры ЛЭП
+    fistTreeMult: 3.4, // кулак: всего 2 попадания — ствол разлетается щепой
+    fistPostMult: 3, // кулак: 3 попадания перерубают столб
+    shatterChipsPerM: 9, // щепок на метр ствола при разлете в щепу
+    postChips: [8, 14],
     fistBenchMult: 2.2, // кулак: скамейка ~3 удара
     minStumpM: 0.7, // пень не ниже, м
     minLogM: 1.2, // отрубленная часть не короче, м

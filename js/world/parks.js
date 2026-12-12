@@ -6,6 +6,12 @@ const BENCH_H = Math.round(0.46 * CITY_PX_PER_M);
 const TREE_TW = Math.max(5, 0.35 * CITY_PX_PER_M); // толщина ствола
 const benchList = []; // скамейки (ходить можно по сиденью, пока целы)
 const treeList = []; // все деревья
+const lampList = []; // фонари
+const mkLamp = (x, h) => {
+  const lamp = { t: "lamp", z: 3, x, h, kind: "lamp", w: 6, top: h, head: true, cut: false, dmg: 0, shake: 0, cd: 0 };
+  lampList.push(lamp);
+  return lamp;
+};
 
 // кроны только зелёные: [тёмный слой, светлый слой]
 const TREE_CROWN = [
@@ -71,7 +77,7 @@ const TREE_BLOBS = [
         items.push(mkBench(g.x + (g.w * (i + 0.5)) / nb + rr(-2, 2) * u));
       }
       for (let x = g.x + 6 * u; x < g.x + g.w - 4 * u; x += rr(14, 20) * u) {
-        items.push({ t: "lamp", z: 3, x, h: 4.2 * u });
+        items.push(mkLamp(x, 4.2 * u));
       }
     } else {
       const n = g.w > 14 * u ? 2 : 1;
@@ -81,7 +87,7 @@ const TREE_BLOBS = [
       if (g.w > 10 * u && rnd() < 0.45) {
         items.push(mkBench(g.x + g.w / 2 + rr(-1.5, 1.5) * u));
       }
-      if (rnd() < 0.3) items.push({ t: "lamp", z: 3, x: g.x + g.w * 0.15, h: 4.2 * u });
+      if (rnd() < 0.3) items.push(mkLamp(g.x + g.w * 0.15, 4.2 * u));
     }
     items.sort((p, q) => p.z - q.z);
     // травинки
@@ -90,6 +96,9 @@ const TREE_BLOBS = [
     for (let i = 0; i < nt; i++) g.tufts.push({ x: g.x + rnd() * g.w, h: rr(4, 10) });
   }
 }
+
+// все столбы: фонари и опоры ЛЭП (общая рубка)
+const postList = poles.concat(lampList);
 
 // поверхности скамеек: на сидение можно встать (разбитые не в счёт)
 function benchSurfaces() {

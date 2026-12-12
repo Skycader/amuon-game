@@ -97,16 +97,25 @@ function drawBench(sx, gy, it) {
 }
 
 function drawLamp(sx, gy, it) {
-  const top = gy - it.h;
+  const top = gy - it.top;
+  const jit = it.shake > 0 ? Math.sin(it.shake * 42) * it.shake * 2 : 0;
   ctx.fillStyle = "#1a3a42";
-  ctx.fillRect(sx - 2.5, top, 5, it.h);
+  ctx.beginPath();
+  ctx.moveTo(sx - 2.5, gy);
+  ctx.lineTo(sx - 2.5 + jit, top);
+  ctx.lineTo(sx + 2.5 + jit, top);
+  ctx.lineTo(sx + 2.5, gy);
+  ctx.closePath();
+  ctx.fill();
   ctx.fillRect(sx - 6, gy - 4, 12, 4);
+  if (it.cut) drawStumpTop(sx + jit, top, 5, "#9fb4ba");
+  if (!it.head) return;
   ctx.fillStyle = "rgba(255, 224, 138, 0.12)";
   ctx.beginPath();
-  ctx.arc(sx, top, 1.6 * CITY_PX_PER_M, 0, Math.PI * 2);
+  ctx.arc(sx + jit, top, 1.6 * CITY_PX_PER_M, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = "#ffe08a";
-  ctx.fillRect(sx - 6, top - 3, 12, 6);
+  ctx.fillRect(sx - 6 + jit, top - 3, 12, 6);
 }
 
 function drawParks() {
