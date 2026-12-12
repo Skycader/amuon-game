@@ -5,6 +5,7 @@ function render() {
   drawSkyline();
   drawPoles();
   drawBuildings();
+  drawRoofGear();
   drawGround();
   drawParks();
   drawDebris();

@@ -50,6 +50,24 @@ Object.assign(sfx, {
     }
   },
 
+  // оборудование на крыше разбито: лязг и звон металла
+  gearBreak(x) {
+    const sp = aSpace(x);
+    if (sp.g < 0.03 || !aOk("impact", "gearBreak", 0.08)) return;
+    aNoise({ f0: 2200, f1: 600, q: 1.1, dur: 0.38, vol: 0.3 * sp.g, pan: sp.pan });
+    aTone({ f0: 180, f1: 55, dur: 0.22, vol: 0.32 * sp.g, pan: sp.pan });
+    for (let i = 0; i < 6; i++) {
+      aTone({
+        type: i % 2 ? "triangle" : "sine",
+        f0: aRand(900, 4200),
+        dur: aRand(0.06, 0.2),
+        vol: 0.05 * sp.g,
+        at: aRand(0, 0.22),
+        pan: sp.pan,
+      });
+    }
+  },
+
   // мешок порван в клочья
   bagBreak(x) {
     const sp = aSpace(x);

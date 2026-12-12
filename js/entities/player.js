@@ -12,9 +12,13 @@ const player = {
   runPhase: 0,
   landFlash: 0,
 };
+// старт: на земле прямо по центру первого здания
+if (buildings.length) player.x = buildings[0].x + buildings[0].w / 2 - player.w / 2;
 player.y = GROUND_Y() - player.h;
 
 const camera = { x: 0, y: 0 };
+// камера сразу на герое, без плавного пролёта через карту
+camera.x = Math.max(0, Math.min(Math.max(0, WORLD_W - VW), player.x + player.w / 2 - VW / 2));
 
 function feetPos() {
   return {
