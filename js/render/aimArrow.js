@@ -8,10 +8,7 @@ function drawAimArrow() {
   const dy = my - ay;
   const dist = Math.hypot(dx, dy);
   if (dist <= 1) return;
-  if (currentWeapon === "katana") {
-    drawKatanaAim(ax, ay, dx / dist, dy / dist, dist);
-    return;
-  }
+  if (currentWeapon === "katana") return; // у катаны линия прицела не рисуется
 
   const len = Math.min(dist, SETTINGS.attackArrowMaxLength);
   const nx = dx / dist,

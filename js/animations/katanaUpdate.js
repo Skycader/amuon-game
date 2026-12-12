@@ -88,10 +88,12 @@ function updateKatana(dt, weaponOn, barrageActive, bodyX, bodyY) {
   katAimW = Math.max(0, Math.min(1, katAimW + (pointer.aiming ? dt : -dt) / 0.25));
 
   if (katCut) {
-    katCut.t += dt;
-    katCut.head = K.cut.speed * katCut.t;
-    if (katCut.head >= katCut.endD) katCut.hold -= dt;
-    if (katCut.hold <= 0) katCut = null;
+    const c = katCut;
+    c.t += dt;
+    c.u = Math.min(1, c.t / c.dur);
+    c.se = c.u;
+    if (c.u >= 1) c.hold -= dt;
+    if (c.hold <= 0) katCut = null;
   }
   katanaTips(dt, bodyX, bodyY);
 }
@@ -104,9 +106,9 @@ function katanaTips(dt, bodyX, bodyY) {
     const T = katTips[i];
     const f = n > 1 ? i / (n - 1) : 0;
     if (katCut) {
-      const dd = Math.max(0, Math.min(katCut.endD, katCut.head) - f * K.cut.trail);
-      T.x = katCut.x0 + katCut.nx * dd;
-      T.y = katCut.y0 + katCut.ny * dd;
+      const q = katanaBez(katCut.sl, Math.max(0, Math.min(1, katCut.se - f * K.cut.trailT)));
+      T.x = q[0];
+      T.y = q[1];
       T.w = 1;
     } else if (katAimW > 0.001) {
       const dd = K.cut.startOff + f * K.aimBlade;
@@ -151,27 +153,19 @@ function katanaTarget(p, sw, out) {
   out.stiff += (SETTINGS.stiffness * K.stiffMult - out.stiff) * f;
 }
 
-// ПКМ отпущен: клинок проходит всю линию и рубит всё на ней
+// ПКМ отпущен: клинок идёт почти прямо вперёд (чуть вверх), на конце
+// разворачивается узкой дугой и возвращается обратно; рубит всё на пути
 function fireKatanaCut(nx, ny, dist) {
   const C = SETTINGS.katana.cut;
-  const len = Math.max(C.minM * CITY_PX_PER_M, dist);
-  const x0 = pointer.aimAnchorX + nx * C.startOff;
-  const y0 = pointer.aimAnchorY + ny * C.startOff;
-  const x1 = x0 + nx * len;
-  const y1 = y0 + ny * len;
-  katanaHitSeg(x0, y0, x1, y1, C.dmgFrac);
-  katSlashes.push({
-    x0,
-    y0,
-    x1,
-    y1,
-    cx: (x0 + x1) / 2,
-    cy: (y0 + y1) / 2,
-    age: 0,
-    dur: Math.max(0.03, len / C.speed),
-    life: C.life,
-    big: true,
-  });
-  katCut = { x0, y0, nx, ny, t: 0, head: 0, endD: Math.min(len, C.maxTravel), hold: C.tipHold };
-  sfx.katanaCut(len);
+  const sl = katanaCutPath(pointer.aimAnchorX, pointer.aimAnchorY, nx, ny, dist);
+  const dur = Math.max(C.durMin, sl.tot / C.speed);
+  sl.age = 0;
+  sl.dur = dur;
+  sl.life = dur + C.life;
+  sl.big = true;
+  katSlashes.push(sl);
+  // сам удар — прямой по линии прицела (траектория выше — только визуализация)
+  katanaHitSeg(sl.x0, sl.y0, sl.x1, sl.y1, C.dmgFrac);
+  katCut = { sl, t: 0, u: 0, se: 0, prevSe: 0, dur, hold: C.tipHold };
+  sfx.katanaCut(sl.len);
 }
