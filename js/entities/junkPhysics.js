@@ -63,27 +63,28 @@ function flatTarget(p) {
 // тяжести, одно-два глухих касания земли и покой. Рой и частицы его не трогают.
 function stepLog(p, dt, gy) {
   const L = p.len;
-  const maxA = Math.PI * 0.98;
-  p.om += Math.min(40, (SETTINGS.props.junk.gravity * 1.5 * Math.sin(p.ang)) / L + 1.2) * dt;
-  p.om = Math.min(p.om, 7);
+  const hCut = gy - p.py; // высота пня над землёй
+  p.om += Math.min(40, (SETTINGS.props.junk.gravity * 1.2 * Math.sin(p.ang + 0.15)) / L + 0.8) * dt;
+  p.om = Math.min(p.om, 6);
   p.ang += p.om * dt;
-  const cosEnd = (p.py - gy + p.w / 2) / L; // конец касается земли
-  if (cosEnd < 1 && p.ang > Math.acos(Math.max(-1, cosEnd)) || p.ang > maxA) {
-    p.ang = Math.min(maxA, Math.acos(Math.max(-1, Math.min(1, cosEnd))));
-    if (p.om > 2.4) {
-      p.om *= -0.2;
-      p.hits = (p.hits || 0) + 1;
-      if (p.hits === 1) logThud(p);
-    } else {
-      p.om = 0;
-      p.grounded = true;
-    }
+  // конец касается земли при cos(ang) = (hCut - w/2) / L
+  const c = (hCut - p.w / 2) / L;
+  const angGround = c >= 1 ? 0 : Math.acos(Math.max(-1, c));
+  const dirX = p.side * Math.sin(p.ang);
+  const dirY = -Math.cos(p.ang);
+  p.x = p.px + (dirX * L) / 2;
+  p.y = p.py + (dirY * L) / 2;
+  p.rot = Math.atan2(dirY, dirX);
+  // сорвался с пня (наклон ~35 градусов) или коснулся земли: дальше свободное тело,
+  // скорость берётся из вращения, поэтому переход плавный и без рывка
+  if (p.ang >= 0.6 || p.ang >= angGround) {
+    p.free = true;
+    // минимум горизонтального ухода, чтобы кусок не лег поверх пня
+    p.vx = p.side * Math.max(60 + L * 0.9, p.om * (L / 2) * Math.cos(p.ang));
+    p.vy = p.om * (L / 2) * Math.sin(p.ang);
+    p.spin = p.side * p.om;
+    p.rb = logBottom(p);
   }
-  const dx = p.side * Math.sin(p.ang);
-  const dy = -Math.cos(p.ang);
-  p.x = p.px + (dx * L) / 2;
-  p.y = p.py + (dy * L) / 2;
-  p.rot = Math.atan2(dy, dx);
 }
 
 // лист планирует: падает с небольшой предельной скоростью, дрейфует и покачивается
@@ -140,7 +141,7 @@ function updateJunk(dt, surfaces) {
       stepLeaf(p, dt, surfaces, gy);
       continue;
     }
-    if (p.kind === "log") {
+    if (p.kind === "log" && !p.free) {
       stepLog(p, dt, gy);
       continue;
     }

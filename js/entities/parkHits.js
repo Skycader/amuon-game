@@ -87,9 +87,22 @@ function parkSpearHit(p) {
 function treeDamage(t, amount, hx, hy, dirX, dirY, speed, shatter) {
   const P = SETTINGS.parks;
   if (t.cd > 0) return;
+  if (shatter) {
+    // кулаки: удар раз в fistTreeGap секунд, видны стадии, а не мгновенный взрыв
+    if (t.hitCd > 0) return;
+    t.hitCd = P.fistTreeGap;
+    amount = (P.tree.hp / P.fistTreeHits) * 1.01;
+    if (t.crown) shedLeaves(t, 14 + ((Math.random() * 10) | 0), hx, hy, dirX * speed, dirY * speed);
+    for (let i = 0; i < 5; i++) {
+      pkSplinter(t.x + (Math.random() - 0.5) * TREE_TW, hy, -dirX * 0.6 + (Math.random() - 0.5), -0.6, 380, 1.6);
+    }
+    sfx.hit("wood", t.x, 1);
+  }
   t.dmg += amount;
   t.shake = 1;
-  if (t.crown && Math.random() < 0.6) shedLeaves(t, 1 + ((Math.random() * 3) | 0), hx, hy, dirX * speed, dirY * speed);
+  if (!shatter && t.crown && Math.random() < 0.6) {
+    shedLeaves(t, 1 + ((Math.random() * 3) | 0), hx, hy, dirX * speed, dirY * speed);
+  }
   if (t.dmg < P.tree.hp) return;
   if (shatter) shatterTree(t, dirX, dirY, speed);
   else chopTree(t, GROUND_Y() - hy, dirX, dirY, speed);
@@ -110,6 +123,24 @@ function updateParks(dt) {
     const t = treeList[i];
     if (t.shake > 0) t.shake = Math.max(0, t.shake - dt * 2.4);
     if (t.cd > 0) t.cd -= dt;
+    if (t.hitCd > 0) t.hitCd -= dt;
+    // изредка с кроны срывается лист; только рядом с камерой
+    if (t.crown && Math.abs(t.x - camera.x - VW / 2) < VW * 0.8 + 300) {
+      t.leafAcc = (t.leafAcc || Math.random()) + dt * P.ambientLeafRate * (0.5 + t.r / (2.2 * CITY_PX_PER_M));
+      if (t.leafAcc >= 1) {
+        t.leafAcc -= 1;
+        const a = Math.random() * Math.PI * 2;
+        const d = Math.sqrt(Math.random()) * t.r * 0.85;
+        pkLeaf(
+          t.x + Math.cos(a) * d,
+          GROUND_Y() - t.h + Math.sin(a) * d * 0.8 + t.r * 0.2,
+          (Math.random() - 0.5) * 60,
+          Math.random() * 30,
+          t.tone,
+          P.ambientLeafLife,
+        );
+      }
+    }
   }
   for (let i = 0; i < postList.length; i++) {
     const q = postList[i];
@@ -130,6 +161,7 @@ function updateParks(dt) {
       parkSpearHit(p);
       continue;
     }
+    if (p.fistOn && barrageBlend > 0.3) continue; // кулаки бьют через parkBarrageStrike
     const sp = Math.hypot(p.vx, p.vy);
     if (sp < R.minHitSpeed) continue;
     for (let i = 0; i < treeList.length; i++) {
@@ -181,7 +213,7 @@ function parkBarrageStrike(touch, hx, hy, x1, dirX, dirY, R) {
     if (s < 0) continue;
     hit = true;
     sfx.hit("wood", t.x, 1);
-    treeDamage(t, P.tree.hp * B.dmgFrac * P.fistTreeMult, hx[s], hy[s], dirX, dirY, B.punchProp, true);
+    treeDamage(t, 0, hx[s], hy[s], dirX, dirY, B.punchProp, true);
   }
   for (let i = 0; i < postList.length; i++) {
     const q = postList[i];

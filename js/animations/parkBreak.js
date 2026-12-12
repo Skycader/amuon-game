@@ -57,7 +57,7 @@ function pkSplinter(wx, wy, dirX, dirY, power, spread, size, colors) {
   }
 }
 
-function pkLeaf(wx, wy, vx, vy, tone) {
+function pkLeaf(wx, wy, vx, vy, tone, life) {
   const r = 3 + Math.random() * 3.6;
   pkPush({
     kind: "leaf",
@@ -73,6 +73,11 @@ function pkLeaf(wx, wy, vx, vy, tone) {
     fl: 18 + Math.random() * 46,
     color: brPick(TREE_LEAF[tone]),
   });
+  if (life) {
+    const q = junk[junk.length - 1];
+    q.life = life;
+    q.fade = Math.min(q.fade, life);
+  }
 }
 
 // облако листьев из кроны: расходится от центра, подхватывает направление удара
@@ -153,10 +158,31 @@ function logThud(p) {
 function shatterTree(t, dirX, dirY, speed) {
   const P = SETTINGS.parks;
   const gy = GROUND_Y();
-  const stump = Math.min(t.top, P.minStumpM * CITY_PX_PER_M * 0.6);
+  const u = CITY_PX_PER_M;
+  const stump = Math.min(t.top, P.minStumpM * u * 0.6);
   const len = t.top - stump;
-  const n = Math.round((len / CITY_PX_PER_M) * P.shatterChipsPerM);
+  const n = Math.round((len / u) * P.shatterChipsPerM);
   const power = Math.min(P.chopPower * 1.4, 500 + speed * 0.35);
+  // крупные куски ствола: летят в стороны, кувыркаются и ложатся плашмя
+  for (let h0 = stump; h0 < t.top - 4; ) {
+    const seg = Math.min(t.top - h0, (0.55 + Math.random() * 0.6) * u);
+    const mid = h0 + seg / 2;
+    const m = (0.35 + Math.random() * 0.75) * power * (0.6 + 0.5 * (mid / t.top));
+    pkPlank(
+      t.x,
+      gy - mid,
+      seg,
+      TREE_TW,
+      Math.PI / 2 + (Math.random() - 0.5) * 0.3,
+      WOOD_BARK,
+      dirX * m + (Math.random() - 0.5) * 380,
+      dirY * m * 0.4 - 160 - Math.random() * 420,
+    );
+    const q = junk[junk.length - 1];
+    q.spin = (Math.random() - 0.5) * 9;
+    q.cap = brPick(WOOD_CORE);
+    h0 += seg;
+  }
   for (let i = 0; i < n; i++) {
     const hh = stump + Math.random() * len;
     pkSplinter(
