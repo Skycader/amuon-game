@@ -307,6 +307,18 @@ function updateSwarm(dt) {
         const bk = Math.min(1, SETTINGS.barrage.snap * barrageBlend * dt);
         p.x += (tx - p.x) * bk;
         p.y += (ty - p.y) * bk;
+        // скорость = реальное смещение за кадр: иначе удар «беззвучный» для
+        // баков и дронов (они считают урон по скорости частицы)
+        const mxs = SETTINGS.maxSpeed * 1.2;
+        let svx = (p.x - p.prevX) / dt;
+        let svy = (p.y - p.prevY) / dt;
+        const ssp = Math.hypot(svx, svy);
+        if (ssp > mxs) {
+          svx *= mxs / ssp;
+          svy *= mxs / ssp;
+        }
+        p.vx = svx;
+        p.vy = svy;
       }
       if (denseOn && dw > 0.05) {
         const sk = Math.min(1, SETTINGS.denseSnap * dw * dt);
