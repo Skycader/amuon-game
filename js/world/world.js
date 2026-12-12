@@ -14,13 +14,6 @@ const WIN_H = Math.round(SETTINGS.city.windowHeightM * CITY_PX_PER_M);
 const WIN_SILL = Math.round(SETTINGS.city.windowSillM * CITY_PX_PER_M);
 const CITY_GAP = Math.round(SETTINGS.city.gapM * CITY_PX_PER_M);
 
-// выступ-терраса здания (ti — индекс террасы)
-function terraceLedge(b, ti) {
-  const ledgeW = Math.round(Math.min(b.w * 0.42, 4.5 * CITY_PX_PER_M));
-  const lx = ti % 2 === 0 ? b.x : b.x + b.w - ledgeW;
-  return { lx, ledgeW };
-}
-
 // поверхности, по которым можно ходить
 function solidSurfaces() {
   const gy = GROUND_Y();
@@ -37,19 +30,6 @@ function solidSurfaces() {
         w: bl.w,
         h: 12,
         kind: "balcony",
-      });
-    }
-    // террасы каждые 5 этажей — можно набирать высоту 10→20→30
-    for (let ti = 0; ti < b.terraces.length; ti++) {
-      const fl = b.terraces[ti];
-      const ty = gy - fl * FLOOR_H;
-      const { lx, ledgeW } = terraceLedge(b, ti);
-      list.push({
-        x: lx,
-        y: ty,
-        w: ledgeW,
-        h: 14,
-        kind: "terrace",
       });
     }
   }

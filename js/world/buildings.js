@@ -72,21 +72,12 @@ function buildFacade(b) {
 
 function makeBuilding(x, floors, tone) {
   const widthM = SETTINGS.city.widthM[floors] || 16;
-  const terraces = [];
-  for (
-    let f = SETTINGS.city.terraceEvery;
-    f < floors;
-    f += SETTINGS.city.terraceEvery
-  ) {
-    terraces.push(f);
-  }
   const b = {
     x,
     floors,
     w: Math.round(widthM * CITY_PX_PER_M),
     h: floors * FLOOR_H,
     tone,
-    terraces,
     y: 0,
     top: 0,
   };

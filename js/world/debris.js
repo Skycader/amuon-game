@@ -66,22 +66,6 @@ function updateDebris(dt) {
             }
             break;
           }
-          for (let ti = 0; ti < b.terraces.length; ti++) {
-            const fl = b.terraces[ti];
-            const ty = gy - fl * FLOOR_H;
-            const { lx, ledgeW } = terraceLedge(b, ti);
-            if (
-              p.x > lx &&
-              p.x < lx + ledgeW &&
-              p.y + p.size >= ty &&
-              p.y + p.size <= ty + 16
-            ) {
-              p.y = ty - p.size;
-              p.vy *= -d.bounce;
-              p.vx *= d.friction;
-              break;
-            }
-          }
         }
       }
     } else if (p.kind === "chunk" && Math.abs(p.spin) > 0.01) {

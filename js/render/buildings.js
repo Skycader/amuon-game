@@ -297,18 +297,6 @@ function drawBuildings() {
     }
     ctx.globalAlpha = 1;
 
-    // террасы ~4.5 м
-    for (let ti = 0; ti < b.terraces.length; ti++) {
-      const fl = b.terraces[ti];
-      const ty = gy - fl * FLOOR_H - camera.y;
-      const { lx: wlx, ledgeW } = terraceLedge(b, ti);
-      const lx = wlx - camera.x;
-      ctx.fillStyle = "#1a3a44";
-      ctx.fillRect(lx, ty, ledgeW, Math.round(0.35 * CITY_PX_PER_M));
-      ctx.fillStyle = "rgba(46, 230, 214, 0.4)";
-      ctx.fillRect(lx, ty, ledgeW, 2);
-    }
-
     // карниз крыши
     ctx.fillStyle = "#1c4a56";
     ctx.fillRect(sx - 3, sy, b.w + 6, Math.round(0.3 * CITY_PX_PER_M));

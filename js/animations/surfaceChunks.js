@@ -27,7 +27,6 @@ function spawnSurfaceChunks(surfaceKind, hx, hy, strength, nx, ny, mode) {
       : cfg.landMin + Math.round((cfg.landMax - cfg.landMin) * t);
   const isRoof =
     surfaceKind === "roof" ||
-    surfaceKind === "terrace" ||
     surfaceKind === "balcony" ||
     surfaceKind === "bench";
   const palette = isRoof ? ROOF_COLORS : ASPHALT_COLORS;

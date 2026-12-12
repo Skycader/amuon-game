@@ -47,12 +47,36 @@ function updateRunMovement(dt, ix) {
 function updateJump(dt, jumpHeld) {
   const ch = SETTINGS.character;
 
-  // заряд прыжка: ЛКМ на земле — рой уплотняется у ног
-  if (jumpHeld && player.onGround) {
-    jumpCharge = Math.min(1, jumpCharge + dt / ch.chargeTime);
+  if (jumpHeld && !jumpWasDown) {
+    jumpHoldT = 0;
+    jumpStartedGround = player.onGround;
+  }
+  // заряд прыжка: пробел на земле. Первые tapTime сек заряда нет — это тап
+  // (обычный небольшой прыжок), а не прицельный выстрел роем
+  if (jumpHeld && player.onGround && jumpStartedGround) {
+    jumpHoldT += dt;
+    if (jumpHoldT > ch.tapTime) {
+      jumpCharge = Math.min(1, (jumpHoldT - ch.tapTime) / ch.chargeTime);
+    }
   }
 
-  // отпускание ЛКМ — баллистический прыжок по прицелу
+  // тап: отпустили до tapTime — хоп вверх, горизонталь сохраняется
+  if (
+    jumpWasDown &&
+    !jumpHeld &&
+    player.onGround &&
+    jumpStartedGround &&
+    jumpCharge <= 0.02
+  ) {
+    sfx.jump(0.12);
+    player.vy = -ch.hopSpeed;
+    player.onGround = false;
+    wasAirborne = true;
+    chuteOpen = 0;
+    jumpCharge = 0;
+  }
+
+  // отпускание — баллистический прыжок по прицелу
   if (jumpWasDown && !jumpHeld && player.onGround && jumpCharge > 0.02) {
     const charge = jumpCharge;
     const power = ch.jumpMin + (ch.jumpMax - ch.jumpMin) * charge;
@@ -80,6 +104,7 @@ function updateJump(dt, jumpHeld) {
     jumpCharge = 0;
     chuteOpen = 0;
   }
+  if (!jumpHeld) jumpHoldT = 0;
   if (!jumpHeld && player.onGround) jumpCharge = 0;
   jumpWasDown = jumpHeld;
 }
