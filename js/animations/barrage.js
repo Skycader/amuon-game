@@ -22,6 +22,10 @@ function barrageInitFists() {
       reach: B.rest,
       tipX: 0,
       tipY: 0,
+      px: 0,
+      py: 0,
+      hit: false,
+      primed: false,
     });
   }
 }
@@ -72,6 +76,18 @@ function updateBarrage(dt, active, bodyX, bodyY) {
     const side = f.lane * B.lane;
     f.tipX = bodyX + dirX * f.reach + perpX * side;
     f.tipY = bodyY + dirY * f.reach + perpY * side;
+    // прямой удар по предметам: один раз за выброс, по пути кончика за кадр
+    if (!f.primed) {
+      f.px = f.tipX;
+      f.py = f.tipY;
+      f.primed = true;
+    }
+    if (f.u >= e) f.hit = false;
+    else if (!f.hit && barrageBlend > 0.5 && barrageStrike(f, dirX, dirY)) {
+      f.hit = true;
+    }
+    f.px = f.tipX;
+    f.py = f.tipY;
     // в верхней точке удара — короткая вспышка искр
     if (prevU < e && f.u >= e && barrageBlend > 0.5) sfx.punch();
     if (prevU < e && f.u >= e && Math.random() < B.sparkChance) {
