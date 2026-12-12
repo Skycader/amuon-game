@@ -6,6 +6,7 @@ function render() {
   drawPoles();
   drawBuildings();
   drawGround();
+  drawParks();
   drawDebris();
   drawProps();
   drawDrones();

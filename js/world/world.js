@@ -28,6 +28,17 @@ function solidSurfaces() {
   for (const b of buildings) {
     // крыша
     list.push({ x: b.x, y: b.y, w: b.w, h: 14, kind: "roof" });
+    // балконы: плита на уровне подоконника (см. drawWindowCell)
+    for (let i = 0; i < b.balconies.length; i++) {
+      const bl = b.balconies[i];
+      list.push({
+        x: bl.x,
+        y: gy - bl.fl * FLOOR_H - WIN_SILL + 3,
+        w: bl.w,
+        h: 12,
+        kind: "balcony",
+      });
+    }
     // террасы каждые 5 этажей — можно набирать высоту 10→20→30
     for (let ti = 0; ti < b.terraces.length; ti++) {
       const fl = b.terraces[ti];
@@ -42,6 +53,8 @@ function solidSurfaces() {
       });
     }
   }
+  // скамейки в парках
+  for (const s of benchSurfaces()) list.push(s);
   return list;
 }
 

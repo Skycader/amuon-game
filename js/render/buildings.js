@@ -315,8 +315,5 @@ function drawBuildings() {
     ctx.fillStyle = "rgba(46, 230, 214, 0.35)";
     ctx.fillRect(sx - 3, sy, b.w + 6, 2);
 
-    ctx.font = `${Math.max(12, Math.round(0.55 * CITY_PX_PER_M))}px JetBrains Mono, monospace`;
-    ctx.fillStyle = "rgba(46, 230, 214, 0.5)";
-    ctx.fillText(b.floors + "F", sx + 10, sy + Math.round(0.9 * CITY_PX_PER_M));
   }
 }

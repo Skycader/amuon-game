@@ -170,10 +170,20 @@ const SETTINGS = {
     // ширина секции дома, метры
     widthM: { 2: 11, 5: 14, 10: 16, 20: 20, 30: 24 },
     terraceEvery: 5,
+    // зоны города (размеры в метрах). floors: [этажей, вес]
+    zones: {
+      seed: 7731,
+      startPark: [55, 65], // старт игры — в парке
+      cycle: ["dense", "park", "mid", "sparse", "dense", "sparse", "park", "mid"],
+      dense: { gapM: [2, 3], lenM: [130, 210], floors: [[5, 2], [10, 3], [20, 3], [30, 2]] },
+      mid: { gapM: [3.6, 5], lenM: [100, 150], floors: [[2, 2], [5, 3], [10, 3], [20, 1]] },
+      sparse: { gapM: [9, 20], lenM: [100, 170], floors: [[2, 5], [5, 3], [10, 1]] },
+      park: { lenM: [45, 80] },
+    },
     gapM: 3.6, // проулок между домами
   },
 
-  worldWidth: 18000,
+  worldWidth: 30000,
   groundHeight: 96,
 
   debris: {

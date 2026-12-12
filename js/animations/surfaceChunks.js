@@ -25,7 +25,11 @@ function spawnSurfaceChunks(surfaceKind, hx, hy, strength, nx, ny, mode) {
     mode === "takeoff"
       ? cfg.takeoffMin + Math.round((cfg.takeoffMax - cfg.takeoffMin) * t)
       : cfg.landMin + Math.round((cfg.landMax - cfg.landMin) * t);
-  const isRoof = surfaceKind === "roof" || surfaceKind === "terrace";
+  const isRoof =
+    surfaceKind === "roof" ||
+    surfaceKind === "terrace" ||
+    surfaceKind === "balcony" ||
+    surfaceKind === "bench";
   const palette = isRoof ? ROOF_COLORS : ASPHALT_COLORS;
   const dirX = nx || 0;
   const dirY = ny || -1;

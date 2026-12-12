@@ -22,6 +22,7 @@ function buildFacade(b) {
   const balconyCol = [];
   for (let c = 0; c < cols; c++) balconyCol.push(rnd() < 0.22);
   const doorCol = Math.floor(cols / 2);
+  b.balconies = [];
   const rows = [];
   for (let fl = 0; fl < b.floors; fl++) {
     const row = [];
@@ -56,6 +57,11 @@ function buildFacade(b) {
         cell.planter = true;
       }
       row.push(cell);
+      if (cell.balcony) {
+        // та же плита, что рисуется в render/buildings.js — на неё можно встать
+        const bwx = b.x + b.colX0 + c * (WIN_W + gap);
+        b.balconies.push({ x: bwx - WIN_W * 0.25, w: WIN_W * 1.5, fl });
+      }
       if (cell.span === 2) row.push({ k: "cont", span: 0 });
       c += cell.span;
     }
@@ -89,32 +95,58 @@ function makeBuilding(x, floors, tone) {
 }
 
 const buildings = [];
+// зелёные зоны: парки и дворы в разрывах между домами: { x, w, kind, items }
+const greens = [];
 {
-  const plan = [
-    { floors: 2, tone: 1 },
-    { floors: 5, tone: 0 },
-    { floors: 10, tone: 1 },
-    { floors: 2, tone: 2 },
-    { floors: 5, tone: 2 },
-    { floors: 10, tone: 0 },
-    { floors: 20, tone: 1 },
-    { floors: 10, tone: 2 },
-    { floors: 2, tone: 0 },
-    { floors: 20, tone: 0 },
-    { floors: 30, tone: 1 },
-    { floors: 20, tone: 2 },
-    { floors: 10, tone: 0 },
-    { floors: 5, tone: 1 },
-    { floors: 2, tone: 1 },
-    { floors: 30, tone: 2 },
-    { floors: 5, tone: 0 },
-    { floors: 10, tone: 1 },
-  ];
-  let x = Math.round(8 * CITY_PX_PER_M);
-  for (let i = 0; i < plan.length; i++) {
-    const b = makeBuilding(x, plan[i].floors, plan[i].tone);
-    buildings.push(b);
-    x += b.w + CITY_GAP;
+  const Z = SETTINGS.city.zones;
+  const rnd = facadeRand(Z.seed);
+  const u = CITY_PX_PER_M;
+  const range = (r) => r[0] + rnd() * (r[1] - r[0]);
+  const pickFloors = (list) => {
+    let sum = 0;
+    for (const e of list) sum += e[1];
+    let r = rnd() * sum;
+    for (const e of list) {
+      r -= e[1];
+      if (r <= 0) return e[0];
+    }
+    return list[0][0];
+  };
+  const endX = WORLD_W - Math.round(10 * u);
+  let x = 0;
+  const addPark = (lenM) => {
+    const w = Math.round(lenM * u);
+    greens.push({ x, w, kind: "park", items: [] });
+    x += w;
+  };
+  addPark(range(Z.startPark));
+  let zi = 0;
+  while (x < endX - 20 * u) {
+    const kind = Z.cycle[zi++ % Z.cycle.length];
+    if (kind === "park") {
+      addPark(Math.min(range(Z.park.lenM), (endX - x) / u));
+      continue;
+    }
+    const def = Z[kind];
+    const zEnd = Math.min(endX, x + Math.round(range(def.lenM) * u));
+    while (x < zEnd) {
+      const floors = pickFloors(def.floors);
+      const w = Math.round((SETTINGS.city.widthM[floors] || 16) * u);
+      if (x + w > endX) {
+        x = endX;
+        break;
+      }
+      const b = makeBuilding(x, floors, Math.floor(rnd() * 3));
+      buildings.push(b);
+      const gap = Math.round(range(def.gapM) * u);
+      if (gap >= 8 * u && x + b.w + gap <= endX) {
+        greens.push({ x: x + b.w, w: gap, kind: "yard", items: [] });
+      }
+      x += b.w + gap;
+    }
+  }
+  if (WORLD_W - x > 12 * u) {
+    greens.push({ x, w: WORLD_W - x - 40, kind: "park", items: [] });
   }
 }
 
