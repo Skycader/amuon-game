@@ -42,12 +42,73 @@ function aLoopOsc(type, freq, filterFreq) {
 }
 
 function audioMakeLoops() {
-  audioLoops.charge = aLoopOsc("sawtooth", 80, 500);
+  audioLoops.charge = {
+    n: aLoopNoise("lowpass", 0.6),
+    o: aLoopOsc("sine", 36, 0),
+  };
   audioLoops.wind = aLoopNoise("bandpass", 0.7);
-  audioLoops.shimA = aLoopOsc("sine", 392, 0);
-  audioLoops.shimB = aLoopOsc("sine", 396.5, 0);
-  audioLoops.vortexN = aLoopNoise("bandpass", 3);
-  audioLoops.vortexO = aLoopOsc("sawtooth", 60, 260);
+  audioLoops.vortex = aMakeVortex();
+}
+
+// Вихрь: тёмный турбулентный поток. Только шум через фильтры + глубокий
+// рокот. Никаких поющих тонов и быстрого вибрато — именно они звучали
+// мультяшно. Едва заметные медленные «вздыхи» громкости дают ощущение вращения.
+function aMakeVortex() {
+  const out = actx.createGain();
+  out.gain.value = 0;
+  out.connect(audioMaster);
+
+  // корпус потока: глухой шум низких-средних
+  const src = actx.createBufferSource();
+  src.buffer = audioNoise;
+  src.loop = true;
+  const lp = actx.createBiquadFilter();
+  lp.type = "lowpass";
+  lp.Q.value = 0.5;
+  lp.frequency.value = 300;
+  const swell = actx.createGain();
+  swell.gain.value = 0.8;
+  src.connect(lp);
+  lp.connect(swell);
+  swell.connect(out);
+  src.start(0, Math.random());
+
+  // второй слой: тугой «вой» средних, тоже шум
+  const src2 = actx.createBufferSource();
+  src2.buffer = audioNoise;
+  src2.loop = true;
+  const bp = actx.createBiquadFilter();
+  bp.type = "bandpass";
+  bp.Q.value = 0.6;
+  bp.frequency.value = 380;
+  const midG = actx.createGain();
+  midG.gain.value = 0;
+  src2.connect(bp);
+  bp.connect(midG);
+  midG.connect(out);
+  src2.start(0, Math.random());
+
+  // очень медленный «вдох-выдох» громкости (доли герца)
+  const lfoA = actx.createOscillator();
+  lfoA.type = "sine";
+  lfoA.frequency.value = 0.5;
+  const depthA = actx.createGain();
+  depthA.gain.value = 0;
+  lfoA.connect(depthA);
+  depthA.connect(swell.gain);
+  lfoA.start();
+
+  // рокот снизу
+  const sub = actx.createOscillator();
+  sub.type = "sine";
+  sub.frequency.value = 40;
+  const subG = actx.createGain();
+  subG.gain.value = 0;
+  sub.connect(subG);
+  subG.connect(out);
+  sub.start();
+
+  return { out, lp, bp, swell, midG, lfoA, depthA, sub, subG };
 }
 
 function aSet(param, v) {
@@ -72,11 +133,15 @@ function updateAudio(dt) {
   }
   audioStepIdx = idx;
 
-  // заряд прыжка: растущий гул
+  // заряд прыжка: глухое нарастающее давление — шум и глубокий рокот,
+  // без ползущего вверх тона (он звучит как «павер-ап» из игры)
   const ch =
     on && audioCfg.jump && keys.jump && player.onGround ? jumpCharge : 0;
-  aSet(L.charge.g.gain, ch * 0.09);
-  aSet(L.charge.o.frequency, 70 + ch * 300);
+  const cs = ch * ch;
+  aSet(L.charge.n.g.gain, cs * 0.14);
+  aSet(L.charge.n.f.frequency, 110 + ch * 260);
+  aSet(L.charge.o.g.gain, cs * 0.12);
+  aSet(L.charge.o.o.frequency, 34 + ch * 10);
 
   // ветер: парение под куполом + свист при быстром падении
   const air = on && audioCfg.wings && !player.onGround;
@@ -89,11 +154,6 @@ function updateAudio(dt) {
     L.wind.f.frequency,
     320 + Math.min(1400, fall * (parachuting ? 0.9 : 1.6)),
   );
-  // парение: тихое мерцающее биение двух тонов
-  const hover = air && parachuting ? 1 : 0;
-  aSet(L.shimA.g.gain, hover * 0.018);
-  aSet(L.shimB.g.gain, hover * 0.018);
-
   // вихрь (ПКМ с «сгустком» / Shift): нарастающий свист и гул
   let vb = 0;
   if (on && audioCfg.weapon) {
@@ -102,8 +162,15 @@ function updateAudio(dt) {
         ? sprintVortexBlend
         : Math.max(vortexBlend, sprintVortexBlend);
   }
-  aSet(L.vortexN.g.gain, vb * 0.2);
-  aSet(L.vortexN.f.frequency, 350 + vb * 1500);
-  aSet(L.vortexO.g.gain, vb * 0.07);
-  aSet(L.vortexO.o.frequency, 50 + vb * 120);
+  const V = L.vortex;
+  // вес растёт плавно: в начале почти тишина, потом — мощный тёмный поток
+  const w = vb * vb * (3 - 2 * vb);
+  aSet(V.out.gain, w * 0.36);
+  aSet(V.lp.frequency, 180 + w * 520);
+  aSet(V.bp.frequency, 260 + w * 340);
+  aSet(V.midG.gain, w * w * 0.5);
+  aSet(V.lfoA.frequency, 0.45 + w * 0.7);
+  aSet(V.depthA.gain, w * 0.22);
+  aSet(V.sub.frequency, 38 + w * 14);
+  aSet(V.subG.gain, w * 0.22);
 }
