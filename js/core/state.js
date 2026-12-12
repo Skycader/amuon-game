@@ -25,8 +25,10 @@ let pulseWasDown = false;
 let landFx = { phase: "idle", t: 0, impact: 0 }; // idle|burst|spiral
 
 const pointer = {
-  screenX: 0,
+  screenX: 0, // координаты в единицах вида (= экран / zoom)
   screenY: 0,
+  rawX: 0, // экранные px курсора
+  rawY: 0,
   down: false, // ЛКМ — шквал ударов
   aiming: false, // ПКМ — вихрь / удар
   aimHold: 0, // сек удержания ПКМ

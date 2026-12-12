@@ -3,7 +3,7 @@ function drawSwarm() {
     const p = particles[i];
     const sx = p.x - camera.x;
     const sy = p.y - camera.y;
-    if (sx < -10 || sx > W + 10 || sy < -10 || sy > H + 10) continue;
+    if (sx < -10 || sx > VW + 10 || sy < -10 || sy > VH + 10) continue;
 
     const twinkle =
       1 - SETTINGS.twinkleAmount * (0.5 + 0.5 * Math.sin(p.twinklePhase));

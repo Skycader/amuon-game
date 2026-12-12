@@ -3,7 +3,7 @@ function drawDebris() {
   for (const p of debris) {
     const sx = p.x - camera.x;
     const sy = p.y - camera.y;
-    if (sx < -40 || sx > W + 40 || sy < -40 || sy > H + 40) continue;
+    if (sx < -40 || sx > VW + 40 || sy < -40 || sy > VH + 40) continue;
 
     let alpha = 1;
     if (p.life != null) {

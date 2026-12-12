@@ -75,14 +75,18 @@ function syncButtons(e) {
 }
 
 window.addEventListener("mousemove", (e) => {
-  pointer.screenX = e.clientX;
-  pointer.screenY = e.clientY;
+  pointer.rawX = e.clientX;
+  pointer.rawY = e.clientY;
+  pointer.screenX = e.clientX / zoom;
+  pointer.screenY = e.clientY / zoom;
   syncButtons(e);
 });
 window.addEventListener("mousedown", (e) => {
   if (settingsModalOpen) return;
-  pointer.screenX = e.clientX;
-  pointer.screenY = e.clientY;
+  pointer.rawX = e.clientX;
+  pointer.rawY = e.clientY;
+  pointer.screenX = e.clientX / zoom;
+  pointer.screenY = e.clientY / zoom;
   if (e.button === 0) {
     pointer.down = true;
   } else if (e.button === 2) {
@@ -93,8 +97,10 @@ window.addEventListener("mousedown", (e) => {
   }
 });
 window.addEventListener("mouseup", (e) => {
-  pointer.screenX = e.clientX;
-  pointer.screenY = e.clientY;
+  pointer.rawX = e.clientX;
+  pointer.rawY = e.clientY;
+  pointer.screenX = e.clientX / zoom;
+  pointer.screenY = e.clientY / zoom;
   if (e.button === 0) {
     pointer.down = false;
   } else if (e.button === 2) {
@@ -108,3 +114,18 @@ window.addEventListener("pointerup", (e) => {
 });
 
 window.addEventListener("contextmenu", (e) => e.preventDefault());
+
+// колёсико: зум 0.1x..10x (мультипликативно, плавно добирается в updateZoom)
+window.addEventListener(
+  "wheel",
+  (e) => {
+    if (settingsModalOpen) return;
+    e.preventDefault();
+    let dy = e.deltaY;
+    if (e.deltaMode === 1) dy *= 33; // строки -> px
+    else if (e.deltaMode === 2) dy *= 400; // страницы -> px
+    zoomTarget *= Math.exp(-dy * 0.0015);
+    zoomTarget = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, zoomTarget));
+  },
+  { passive: false },
+);

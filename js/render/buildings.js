@@ -8,8 +8,8 @@ function drawBuildings() {
   for (const b of buildings) {
     const sx = b.x - camera.x;
     const sy = b.y - camera.y;
-    if (sx + b.w < -40 || sx > W + 40) continue;
-    if (sy > H + 40 || sy + b.h < -40) continue;
+    if (sx + b.w < -40 || sx > VW + 40) continue;
+    if (sy > VH + 40 || sy + b.h < -40) continue;
 
     ctx.fillStyle = tones[b.tone % 3];
     ctx.fillRect(sx, sy, b.w, b.h);

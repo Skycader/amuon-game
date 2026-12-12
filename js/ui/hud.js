@@ -22,10 +22,18 @@ countInput.addEventListener("input", () => {
 
 const fpsValueEl = document.getElementById("fpsValue");
 const activeCountEl = document.getElementById("activeCount");
+const zoomValueEl = document.getElementById("zoomValue");
+let zoomShown = "";
 let fpsFrames = 0,
   fpsAccum = 0;
 
 function updateHud(dt) {
+  // зум: обновляем DOM только при изменении текста
+  const zt = (zoom < 1 ? zoom.toFixed(2) : zoom.toFixed(1)) + "x";
+  if (zt !== zoomShown) {
+    zoomShown = zt;
+    zoomValueEl.textContent = zt;
+  }
   fpsFrames++;
   fpsAccum += dt;
   if (fpsAccum >= 0.5) {

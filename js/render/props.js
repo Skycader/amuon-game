@@ -7,7 +7,7 @@ function drawProps() {
     const b = props[i];
     const sx = b.x - camera.x;
     const sy = b.y - camera.y;
-    if (sx < -60 || sx > W + 60 || sy < -60 || sy > H + 60) continue;
+    if (sx < -60 || sx > VW + 60 || sy < -60 || sy > VH + 60) continue;
     ctx.save();
     // смятый бак плавно испаряется в конце жизни
     if (b.type === "wreck" && b.life < b.fade) {
@@ -145,7 +145,7 @@ function drawJunk() {
     const p = junk[i];
     const sx = p.x - camera.x;
     const sy = p.y - camera.y;
-    if (sx < -30 || sx > W + 30 || sy < -30 || sy > H + 30) continue;
+    if (sx < -30 || sx > VW + 30 || sy < -30 || sy > VH + 30) continue;
 
     // плавное испарение: в последние fade секунд падает прозрачность
     const a = p.life < p.fade ? Math.max(0, p.life / p.fade) : 1;

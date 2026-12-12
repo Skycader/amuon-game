@@ -100,7 +100,7 @@ function drawDrones() {
     if (d.dead || !d.placed) continue;
     const sx = d.x - camera.x;
     const sy = d.y - camera.y;
-    if (sx < -s || sx > W + s || sy < -s || sy > H + s) continue;
+    if (sx < -s || sx > VW + s || sy < -s || sy > VH + s) continue;
     ctx.save();
     ctx.globalAlpha = d.born;
     ctx.translate(sx, sy);

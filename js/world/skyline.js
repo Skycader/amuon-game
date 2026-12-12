@@ -30,3 +30,23 @@ function pushSkyBand(startGap, heightScale, lightChance) {
 }
 pushSkyBand(22, 1.15, 0.32);
 pushSkyBand(34, 0.75, 0.45);
+// период тайлинга слоёв города (для сильного отдаления)
+const SKY_SPAN = WORLD_W + 380;
+
+// звёзды: u,v ∈ [0,1) — доли экрана; depth — глубина параллакса
+const stars = [];
+for (let i = 0; i < 380; i++) {
+  const big = Math.random() < 0.06;
+  const m = Math.random();
+  stars.push({
+    u: Math.random(),
+    v: Math.random(),
+    depth: 0.4 + Math.random() * 1.2,
+    r: big ? 2 + Math.random() * 0.8 : 0.8 + Math.random() * 1.1,
+    a: big ? 0.95 : 0.3 + Math.random() * 0.55,
+    speed: 0.8 + Math.random() * 2.6,
+    phase: Math.random() * 6.28,
+    big,
+    tint: m < 0.7 ? "#e6f4ff" : m < 0.85 ? "#bfe9ff" : "#ffe9c8",
+  });
+}

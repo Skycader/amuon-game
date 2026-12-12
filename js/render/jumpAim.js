@@ -34,7 +34,7 @@ function drawJumpAim() {
     ctx.lineTo(px - camera.x, py - camera.y);
     // обрыв у земли / далеко за экраном
     if (py >= gy - 4) break;
-    if (py - camera.y < -80 || px - camera.x < -80 || px - camera.x > W + 80)
+    if (py - camera.y < -80 || px - camera.x < -80 || px - camera.x > VW + 80)
       break;
   }
   ctx.stroke();
