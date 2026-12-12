@@ -1,31 +1,49 @@
 // ---- отрисовка парков и дворов ----
-const TREE_CROWN = [
-  ["#0c3b2e", "#14563f"],
-  ["#0f4a38", "#1c7a55"],
-  ["#3a1f48", "#6a3a7a"], // цветущее дерево
-];
-const TREE_BLOBS = [
-  [0, -0.1, 1],
-  [-0.75, 0.3, 0.72],
-  [0.75, 0.3, 0.72],
-  [0.1, -0.8, 0.68],
-];
 
 function drawTree(sx, gy, it, far) {
-  const tw = Math.max(5, 0.35 * CITY_PX_PER_M);
-  const cy = gy - it.h;
+  const tw = TREE_TW;
+  const top = it.top;
   const pal = TREE_CROWN[it.tone];
+  // раскачка после удара: затухающее колебание кроны
+  const shk = it.shake > 0 ? Math.sin(it.shake * 42) * it.shake * 5 : 0;
   if (!far) {
     ctx.fillStyle = "#2a1c14";
-    ctx.fillRect(sx - tw / 2, cy, tw, it.h);
+    ctx.beginPath();
+    ctx.moveTo(sx - tw / 2, gy);
+    ctx.lineTo(sx - tw / 2 + shk * 0.4, gy - top);
+    ctx.lineTo(sx + tw / 2 + shk * 0.4, gy - top);
+    ctx.lineTo(sx + tw / 2, gy);
+    ctx.closePath();
+    ctx.fill();
     ctx.fillStyle = "rgba(46, 230, 214, 0.12)";
-    ctx.fillRect(sx - tw / 2, cy, 2, it.h);
+    ctx.fillRect(sx - tw / 2, gy - top, 2, top);
+    if (it.cut) {
+      // рваный свежий срез: светлая древесина с зазубринами
+      const y = gy - top;
+      const x0 = sx - tw / 2 + shk * 0.4;
+      ctx.fillStyle = "#b98a57";
+      ctx.beginPath();
+      ctx.moveTo(x0, y + 6);
+      const n = 6;
+      for (let k = 0; k <= n; k++) {
+        const j = ((it.seed + k * 37 + Math.floor(top)) % 11) / 11;
+        ctx.lineTo(x0 + (tw * k) / n, y - 2 - j * 9 * (k % 2 ? 1 : 0.45));
+      }
+      ctx.lineTo(x0 + tw, y + 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = "rgba(60, 34, 14, 0.55)";
+      ctx.fillRect(x0 + 2, y + 2, tw - 4, 2);
+    }
   }
+  if (!it.crown) return;
+  const cy = gy - it.h;
+  const cx = sx + shk;
   ctx.fillStyle = pal[0];
   for (let i = 0; i < TREE_BLOBS.length; i++) {
     const bl = TREE_BLOBS[i];
     ctx.beginPath();
-    ctx.arc(sx + bl[0] * it.r, cy + bl[1] * it.r, it.r * bl[2], 0, Math.PI * 2);
+    ctx.arc(cx + bl[0] * it.r, cy + bl[1] * it.r, it.r * bl[2], 0, Math.PI * 2);
     ctx.fill();
   }
   if (far) return;
@@ -35,7 +53,7 @@ function drawTree(sx, gy, it, far) {
     const bl = TREE_BLOBS[i];
     ctx.beginPath();
     ctx.arc(
-      sx + bl[0] * it.r - it.r * 0.18,
+      cx + bl[0] * it.r - it.r * 0.18,
       cy + bl[1] * it.r - it.r * 0.2,
       it.r * bl[2] * 0.62,
       0,
@@ -44,13 +62,6 @@ function drawTree(sx, gy, it, far) {
     ctx.fill();
   }
   ctx.globalAlpha = 1;
-  if (it.tone === 2) {
-    ctx.fillStyle = "#ffb4dc";
-    for (let i = 0; i < it.dots.length; i++) {
-      const d = it.dots[i];
-      ctx.fillRect(sx + d.dx * it.r * 1.3, cy + d.dy * it.r * 1.0, 3, 3);
-    }
-  }
 }
 
 function drawBush(sx, gy, it) {
@@ -62,10 +73,11 @@ function drawBush(sx, gy, it) {
   ctx.fillRect(sx - it.r * 0.6, gy - it.r * 1.3, it.r * 0.6, 2);
 }
 
-function drawBench(sx, gy) {
+function drawBench(sx, gy, it) {
   const w = BENCH_W;
   const h = BENCH_H;
-  const x0 = sx - w / 2;
+  const jx = it && it.shake > 0 ? Math.sin(it.shake * 42) * it.shake * 2 : 0;
+  const x0 = sx - w / 2 + jx;
   const y = gy - h;
   // спинка: на двух стойках, две рейки
   ctx.fillStyle = "#1a2a30";
@@ -133,8 +145,9 @@ function drawParks() {
       if (it.t === "tree") drawTree(sx, gy, it, far);
       else if (far) continue;
       else if (it.t === "bush") drawBush(sx, gy, it);
-      else if (it.t === "bench") drawBench(sx, gy);
-      else if (it.t === "lamp") drawLamp(sx, gy, it);
+      else if (it.t === "bench") {
+        if (!it.dead) drawBench(sx, gy, it);
+      } else if (it.t === "lamp") drawLamp(sx, gy, it);
     }
   }
 }

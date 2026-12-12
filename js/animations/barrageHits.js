@@ -38,6 +38,9 @@ function barrageStrike(f, dirX, dirY) {
     kickJunk(j, dirX * m + (Math.random() - 0.5) * 300, dirY * m - 120 - Math.random() * 320, hx[s], hy[s]);
   }
 
+  // деревья и скамейки
+  if (parkBarrageStrike(touch, hx, hy, x1, dirX, dirY, R)) hit = true;
+
   // баки, мешки, смятые баки
   for (let i = 0; i < props.length; i++) {
     const b = props[i];

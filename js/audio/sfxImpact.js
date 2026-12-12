@@ -16,7 +16,11 @@ Object.assign(sfx, {
     const sp = aSpace(x);
     if (sp.g < 0.03 || !aOk("impact", "hit" + kind, 0.07)) return;
     const s = Math.max(0.3, Math.min(1, strength || 0.6)) * sp.g;
-    if (kind === "bin" || kind === "wreck") {
+    if (kind === "wood") {
+      const f = aRand(0.8, 1.15);
+      aTone({ type: "triangle", f0: 210 * f, f1: 120 * f, dur: 0.14, vol: 0.2 * s, pan: sp.pan });
+      aNoise({ f0: 900, f1: 400, q: 1.2, dur: 0.07, vol: 0.2 * s, pan: sp.pan });
+    } else if (kind === "bin" || kind === "wreck") {
       const f = aRand(0.85, 1.2);
       aTone({ type: "square", f0: 360 * f, f1: 300 * f, dur: 0.18, vol: 0.05 * s, pan: sp.pan });
       aTone({ f0: 590 * f, dur: 0.22, vol: 0.07 * s, pan: sp.pan });
@@ -65,6 +69,28 @@ Object.assign(sfx, {
         at: aRand(0, 0.22),
         pan: sp.pan,
       });
+    }
+  },
+
+  // дерево срублено: сухой треск, шелест листвы, глухой удар бревна
+  treeChop(x) {
+    const sp = aSpace(x);
+    if (sp.g < 0.03 || !aOk("impact", "treeChop", 0.1)) return;
+    aNoise({ f0: 1800, f1: 500, q: 1.0, dur: 0.14, vol: 0.34 * sp.g, pan: sp.pan });
+    aTone({ type: "sawtooth", f0: 260, f1: 90, dur: 0.18, vol: 0.12 * sp.g, pan: sp.pan });
+    aNoise({ filter: "highpass", f0: 3500, f1: 6000, q: 0.6, dur: 0.7, vol: 0.12 * sp.g, at: 0.08, pan: sp.pan });
+    aTone({ f0: 90, f1: 40, dur: 0.3, vol: 0.34 * sp.g, at: 0.45, pan: sp.pan });
+    aNoise({ filter: "lowpass", f0: 700, f1: 200, dur: 0.25, vol: 0.2 * sp.g, at: 0.45, pan: sp.pan });
+  },
+
+  // скамейка разбита: треск досок
+  benchBreak(x) {
+    const sp = aSpace(x);
+    if (sp.g < 0.03 || !aOk("impact", "benchBreak", 0.08)) return;
+    aNoise({ f0: 1500, f1: 500, q: 0.9, dur: 0.3, vol: 0.3 * sp.g, pan: sp.pan });
+    aTone({ f0: 150, f1: 55, dur: 0.2, vol: 0.3 * sp.g, pan: sp.pan });
+    for (let i = 0; i < 5; i++) {
+      aTone({ type: "triangle", f0: aRand(300, 1200), dur: aRand(0.05, 0.12), vol: 0.07 * sp.g, at: aRand(0, 0.22), pan: sp.pan });
     }
   },
 

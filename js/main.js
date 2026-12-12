@@ -13,6 +13,7 @@ function frame(now) {
   updateSwarm(dt);
   updateProps(dt);
   updateRoofGear(dt);
+  updateParks(dt);
   updateDrones(dt);
   updateDebris(dt);
   updateCamera(dt);

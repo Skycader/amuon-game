@@ -1,28 +1,61 @@
 // ---- парки и дворы: деревья, кусты, скамейки, фонари ----
+// Деревья и скамейки разрушаемы: у дерева есть top (текущая высота ствола),
+// crown (жива ли крона), dmg/shake/cd; у скамейки — dead/dmg/shake.
 const BENCH_W = Math.round(1.7 * CITY_PX_PER_M);
 const BENCH_H = Math.round(0.46 * CITY_PX_PER_M);
-const benchList = []; // { x } центры скамеек (ходить можно по сиденью)
+const TREE_TW = Math.max(5, 0.35 * CITY_PX_PER_M); // толщина ствола
+const benchList = []; // скамейки (ходить можно по сиденью, пока целы)
+const treeList = []; // все деревья
+
+// кроны только зелёные: [тёмный слой, светлый слой]
+const TREE_CROWN = [
+  ["#0c3b2e", "#14563f"],
+  ["#0f4a38", "#1c7a55"],
+];
+// цвета отдельных листьев при разлёте кроны
+const TREE_LEAF = [
+  ["#14563f", "#0c3b2e", "#1c7a55", "#226b49"],
+  ["#1c7a55", "#0f4a38", "#2a9a62", "#2f8a52"],
+];
+// шары кроны: [dx, dy, радиус] в долях радиуса кроны
+const TREE_BLOBS = [
+  [0, -0.1, 1],
+  [-0.75, 0.3, 0.72],
+  [0.75, 0.3, 0.72],
+  [0.1, -0.8, 0.68],
+];
+
 {
   const rnd = facadeRand(SETTINGS.city.zones.seed + 99);
   const u = CITY_PX_PER_M;
   const rr = (a, b) => a + rnd() * (b - a);
   const mkTree = (x) => {
-    const tone = rnd() < 0.22 ? 2 : Math.floor(rnd() * 2);
-    const dots = [];
-    for (let i = 0; i < 9; i++) {
-      const a = rnd() * Math.PI * 2;
-      const d = Math.sqrt(rnd());
-      dots.push({ dx: Math.cos(a) * d, dy: Math.sin(a) * d });
-    }
-    return {
+    const odd = rnd() < 0.22;
+    const tone = odd ? 1 : Math.floor(rnd() * 2);
+    for (let i = 0; i < 18; i++) rnd(); // раскладка парков остаётся прежней
+    const h = rr(4.5, 8) * u;
+    const tree = {
       t: "tree",
       z: 0,
       x,
-      h: rr(4.5, 8) * u,
+      h,
+      top: h,
+      crown: true,
+      cut: false,
       r: rr(1.7, 2.7) * u,
       tone,
-      dots,
+      seed: Math.floor(x) % 1000,
+      dmg: 0,
+      shake: 0,
+      cd: 0,
     };
+    treeList.push(tree);
+    return tree;
+  };
+  const mkBench = (x) => {
+    const bench = { t: "bench", z: 2, x, dir: rnd() < 0.5 ? 1 : -1, dead: false, dmg: 0, shake: 0 };
+    benchList.push(bench);
+    return bench;
   };
   for (const g of greens) {
     const items = g.items;
@@ -35,9 +68,7 @@ const benchList = []; // { x } центры скамеек (ходить мож�
       }
       const nb = Math.max(2, Math.floor(g.w / (22 * u)));
       for (let i = 0; i < nb; i++) {
-        const x = g.x + (g.w * (i + 0.5)) / nb + rr(-2, 2) * u;
-        items.push({ t: "bench", z: 2, x, dir: rnd() < 0.5 ? 1 : -1 });
-        benchList.push({ x });
+        items.push(mkBench(g.x + (g.w * (i + 0.5)) / nb + rr(-2, 2) * u));
       }
       for (let x = g.x + 6 * u; x < g.x + g.w - 4 * u; x += rr(14, 20) * u) {
         items.push({ t: "lamp", z: 3, x, h: 4.2 * u });
@@ -48,9 +79,7 @@ const benchList = []; // { x } центры скамеек (ходить мож�
         items.push(mkTree(g.x + (g.w * (i + 0.5)) / n + rr(-0.8, 0.8) * u));
       }
       if (g.w > 10 * u && rnd() < 0.45) {
-        const x = g.x + g.w / 2 + rr(-1.5, 1.5) * u;
-        items.push({ t: "bench", z: 2, x, dir: rnd() < 0.5 ? 1 : -1 });
-        benchList.push({ x });
+        items.push(mkBench(g.x + g.w / 2 + rr(-1.5, 1.5) * u));
       }
       if (rnd() < 0.3) items.push({ t: "lamp", z: 3, x: g.x + g.w * 0.15, h: 4.2 * u });
     }
@@ -62,11 +91,12 @@ const benchList = []; // { x } центры скамеек (ходить мож�
   }
 }
 
-// поверхности скамеек: на сидение можно встать
+// поверхности скамеек: на сидение можно встать (разбитые не в счёт)
 function benchSurfaces() {
   const gy = GROUND_Y();
   const list = [];
   for (let i = 0; i < benchList.length; i++) {
+    if (benchList[i].dead) continue;
     list.push({
       x: benchList[i].x - BENCH_W / 2,
       y: gy - BENCH_H,

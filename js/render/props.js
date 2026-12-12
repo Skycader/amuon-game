@@ -164,6 +164,33 @@ function drawJunk() {
       ctx.lineTo(sx + c * q[4] - s * q[5], sy + s * q[4] + c * q[5]);
       ctx.closePath();
       ctx.fill();
+    } else if (p.kind === "leaf") {
+      // лист: ромбик, чуть сплющенный при кувыркании
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(p.rot);
+      ctx.scale(1, 0.45 + 0.55 * Math.abs(Math.cos(p.t * 5 + p.ph)));
+      ctx.beginPath();
+      ctx.ellipse(0, 0, p.r, p.r * 0.55, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else if (p.kind === "log" || p.kind === "plank") {
+      // бревно / доска: длина вдоль локальной оси X
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(p.rot);
+      ctx.fillRect(-p.len / 2, -p.w / 2, p.len, p.w);
+      if (p.kind === "log") {
+        ctx.fillStyle = "rgba(46, 230, 214, 0.12)";
+        ctx.fillRect(-p.len / 2, -p.w / 2, p.len, 2);
+        ctx.fillStyle = p.cap;
+        ctx.fillRect(-p.len / 2 - 1, -p.w / 2, 3, p.w);
+      } else {
+        ctx.strokeStyle = "rgba(0, 0, 0, 0.4)";
+        ctx.lineWidth = 1;
+        ctx.strokeRect(-p.len / 2, -p.w / 2, p.len, p.w);
+      }
+      ctx.restore();
     } else if (p.kind === "part") {
       // запчасть дрона: стержень / пластина / лопасть / линза
       ctx.save();
