@@ -69,6 +69,9 @@ function updateJump(dt, jumpHeld) {
     jumpCharge <= 0.02
   ) {
     sfx.jump(0.12);
+    landFx.phase = "idle";
+    landFx.t = 0;
+    landFx.impact = 0;
     player.vy = -ch.hopSpeed;
     player.onGround = false;
     wasAirborne = true;

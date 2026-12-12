@@ -47,7 +47,7 @@ const SETTINGS = {
 
   // жёсткое приземление: разлёт частиц → спираль обратно в сферу
   landCushion: {
-    burstMinImpact: 480, // ниже — мягкая посадка без разлёта
+    burstMinImpact: 780, // ниже — мягкая посадка без разлёта (хоп ≈ 640 не триггерит)
     burstTime: 0.4,
     spiralTime: 1.3,
     burstSpeed: 620,

@@ -63,6 +63,21 @@ function walkSurfaces() {
   return solidSurfaces().concat(binTopSurfaces());
 }
 
+// ближайшая опора не выше ног (даже если герой в воздухе): на неё рой
+// приземляется и подушка не должна «проваливаться» на землю под балконом
+function supportBelowFeet() {
+  const footX = player.x + player.w * 0.5;
+  const footY = player.y + player.h;
+  const surfaces = walkSurfaces();
+  let bestY = GROUND_Y();
+  for (let i = 0; i < surfaces.length; i++) {
+    const s = surfaces[i];
+    if (footX < s.x + 2 || footX > s.x + s.w - 2) continue;
+    if (s.y >= footY - 12 && s.y < bestY) bestY = s.y;
+  }
+  return bestY;
+}
+
 function surfaceAtFeet() {
   const footX = player.x + player.w * 0.5;
   const footY = player.y + player.h;

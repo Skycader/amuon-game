@@ -63,7 +63,7 @@ function updateSwarm(dt) {
   const aimShift = pointer.aiming && carryK < 0.001;
   if (ffBlend > 0.001) freefallParams(_ff);
   const inLandFx = landFx.phase === "burst" || landFx.phase === "spiral";
-  const cushionY = (surfaceAtFeet() || { y: GROUND_Y() }).y;
+  const cushionY = supportBelowFeet();
 
   if (!chuteIntent) {
     for (let i = 0; i < particles.length; i++) {
