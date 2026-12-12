@@ -303,6 +303,7 @@ function shatterBag(b) {
 // игрок прыгнул на бак сверху: бак в хлам, мусор летит влево и вправо
 function stompBin(b, impact) {
   b.smash = true;
+  sfx.binBreak(b.x);
   b.hitN = 1;
   b.hitX = player.x + player.w / 2;
   b.hitY = b.y - b.h / 2;
@@ -315,6 +316,8 @@ function stompBin(b, impact) {
 
 // бак остаётся в props смятым телом, мешок исчезает (рвётся в клочья)
 function shatterProp(b) {
+  if (b.type === "bin") sfx.binBreak(b.x);
+  else sfx.bagBreak(b.x);
   if (b.type === "bin") {
     shatterBin(b);
     bendIntoWreck(b);

@@ -71,6 +71,7 @@ function updateJump(dt, jumpHeld) {
         "takeoff",
       );
     }
+    sfx.jump(charge);
     splitSwarmOnJump(charge, jx, jy);
     player.vx = jx * power;
     player.vy = jy * power;

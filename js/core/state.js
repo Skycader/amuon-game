@@ -8,6 +8,7 @@ const keys = {
   dense: false, // F — плотная сфера
   pulse: false, // SPACE — взмах купола
 };
+let settingsModalOpen = false; // открыта модалка настроек — ввод игры игнорируется
 let currentWeapon = "blob"; // blob (сгусток) | spear (копьё)
 let jumpWasDown = false;
 let jumpCharge = 0; // 0..1

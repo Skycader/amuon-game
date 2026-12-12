@@ -58,6 +58,7 @@ function resolvePlayerCollisions(dt) {
 
   // приземление — разлёт при сильном ударе, потом спираль в сферу
   if (player.onGround && (airborneBefore || wasAirborne)) {
+    sfx.land(landedImpact);
     beginLandBurst(landedImpact);
     wasAirborne = false;
   }

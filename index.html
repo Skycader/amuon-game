@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="css/atmosphere.css" />
     <link rel="stylesheet" href="css/panel.css" />
     <link rel="stylesheet" href="css/hud.css" />
+    <link rel="stylesheet" href="css/settings.css" />
   </head>
   <body>
     <canvas id="field"></canvas>
@@ -98,6 +99,59 @@
       </div>
     </div>
 
+    <div class="panel" id="settingsBtn" title="Настройки">
+      <div class="bl"></div>
+      <div class="br"></div>
+      <svg viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="3.2" />
+        <path d="M10.2 2.5h3.6l.5 2.6 1.6.9 2.5-.9 1.8 3.1-2 1.7v1.8l2 1.7-1.8 3.1-2.5-.9-1.6.9-.5 2.6h-3.6l-.5-2.6-1.6-.9-2.5.9-1.8-3.1 2-1.7v-1.8l-2-1.7 1.8-3.1 2.5.9 1.6-.9z" />
+      </svg>
+    </div>
+
+    <div id="settingsOverlay">
+      <div class="panel" id="settingsModal">
+        <div class="bl"></div>
+        <div class="br"></div>
+        <div class="so-head">
+          <div>
+            <div class="eyebrow">// sys.config</div>
+            <div class="so-title">НАСТРОЙКИ</div>
+          </div>
+          <button class="so-x" id="settingsClose" type="button" aria-label="Закрыть">✕</button>
+        </div>
+        <div class="so-sec">// audio.volume</div>
+        <div class="so-vol">
+          <input id="volRange" type="range" min="0" max="100" step="1" />
+          <output id="volVal">70%</output>
+        </div>
+        <div class="so-sec">// audio.channels</div>
+        <div class="so-row" data-toggle="on">
+          <span><b>Звук</b><br />всё включено / выключено</span>
+          <span class="so-sw"></span>
+        </div>
+        <div class="so-row" data-toggle="steps">
+          <span><b>Шаги</b><br />по земле, крышам, бакам</span>
+          <span class="so-sw"></span>
+        </div>
+        <div class="so-row" data-toggle="jump">
+          <span><b>Прыжки и приземления</b><br />заряд, отрыв, удар о землю</span>
+          <span class="so-sw"></span>
+        </div>
+        <div class="so-row" data-toggle="weapon">
+          <span><b>Оружие</b><br />сгусток, копьё, вихрь, шквал</span>
+          <span class="so-sw"></span>
+        </div>
+        <div class="so-row" data-toggle="wings">
+          <span><b>Крылья и парение</b><br />взмахи, купол, ветер</span>
+          <span class="so-sw"></span>
+        </div>
+        <div class="so-row" data-toggle="impact">
+          <span><b>Удары и разрушения</b><br />баки, мешки, дроны</span>
+          <span class="so-sw"></span>
+        </div>
+      </div>
+    </div>
+
     <!-- порядок важен: все файлы делят общую глобальную область видимости -->
     <script src="js/config/settings.js"></script>
     <script src="js/core/canvas.js"></script>
@@ -142,9 +196,14 @@
     <script src="js/entities/camera.js"></script>
     <script src="js/swarm/update.js"></script>
 
+    <script src="js/audio/audioCore.js"></script>
+    <script src="js/audio/sfx.js"></script>
+    <script src="js/audio/sfxImpact.js"></script>
+    <script src="js/audio/loops.js"></script>
     <script src="js/input/input.js"></script>
     <script src="js/ui/hud.js"></script>
     <script src="js/ui/weapons.js"></script>
+    <script src="js/ui/settings.js"></script>
 
     <script src="js/render/background.js"></script>
     <script src="js/render/buildings.js"></script>

@@ -18,6 +18,7 @@ function mapKey(code, key) {
 }
 
 window.addEventListener("keydown", (e) => {
+  if (settingsModalOpen) return;
   if (e.code === "Digit1" || e.code === "Numpad1") setWeapon("blob");
   if (e.code === "Digit2" || e.code === "Numpad2") setWeapon("spear");
   const dir = mapKey(e.code, e.key);
@@ -79,6 +80,7 @@ window.addEventListener("mousemove", (e) => {
   syncButtons(e);
 });
 window.addEventListener("mousedown", (e) => {
+  if (settingsModalOpen) return;
   pointer.screenX = e.clientX;
   pointer.screenY = e.clientY;
   if (e.button === 0) {

@@ -55,6 +55,7 @@ function propParticleHits() {
       b.hitX = p.x;
       b.hitY = p.y;
       b.hitN = 1;
+      sfx.hit(b.type, b.x, sp / 2200);
       if (sp > c.dmgMinSpeed) b.dmg += (sp - c.dmgMinSpeed) * c.dmgK;
     }
   }

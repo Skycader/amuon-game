@@ -69,6 +69,7 @@ function droneParts(s) {
 // Пробитие копьём: дрон распадается на 3–5 крупных деталей, которые
 // уносит по ходу копья (корпус, два луча с моторами, подвес, винт).
 function destroyDroneChunks(d, nx, ny) {
+  sfx.droneBreak(d.x);
   const D = SETTINGS.drones;
   const S = SETTINGS.spear;
   const J = SETTINGS.props.junk;
@@ -141,6 +142,7 @@ function destroyDroneChunks(d, nx, ny) {
 }
 
 function destroyDrone(d) {
+  sfx.droneBreak(d.x);
   const D = SETTINGS.drones;
   const J = SETTINGS.props.junk;
   const s = D.size;

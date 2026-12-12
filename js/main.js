@@ -17,6 +17,7 @@ function frame(now) {
   updateCamera(dt);
   render();
   updateHud(dt);
+  updateAudio(dt);
 
   requestAnimationFrame(frame);
 }

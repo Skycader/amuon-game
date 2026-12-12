@@ -61,6 +61,7 @@ function droneParticleHits(d) {
     p.vx -= rvx * D.recoil;
     p.vy -= rvy * D.recoil;
     d.hitN = 1;
+    sfx.hit("drone", d.x, sp / 2200);
     if (sp > D.dmgMinSpeed) {
       d.dmg += (sp - D.dmgMinSpeed) * D.dmgK;
       d.hitVX += (rvx - d.hitVX) * 0.15;

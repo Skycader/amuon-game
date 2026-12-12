@@ -73,6 +73,7 @@ function updateBarrage(dt, active, bodyX, bodyY) {
     f.tipX = bodyX + dirX * f.reach + perpX * side;
     f.tipY = bodyY + dirY * f.reach + perpY * side;
     // в верхней точке удара — короткая вспышка искр
+    if (prevU < e && f.u >= e && barrageBlend > 0.5) sfx.punch();
     if (prevU < e && f.u >= e && Math.random() < B.sparkChance) {
       const th = Math.atan2(dirY, dirX) + (Math.random() - 0.5) * 1.2;
       const sp = 180 + Math.random() * 380;

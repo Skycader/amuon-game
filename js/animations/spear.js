@@ -152,6 +152,7 @@ function spearSurfaceHit(p) {
 // (nx, ny — нормаль поверхности наружу)
 function spearShatter(hx, hy, nx, ny) {
   const S = SETTINGS.spear;
+  sfx.spearShatter(hx);
   const base = Math.atan2(ny, nx);
   for (let i = 0; i < particles.length; i++) {
     const q = particles[i];

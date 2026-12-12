@@ -27,6 +27,7 @@ const attackIndexPool = [];
 function triggerAttack(nx, ny, dist) {
   if (currentWeapon === "spear") {
     fireSpear(nx, ny, dist);
+    sfx.spear(spearThrowParams(dist).straight);
     return;
   }
   // бьют только частицы, следующие за героем
@@ -44,6 +45,7 @@ function triggerAttack(nx, ny, dist) {
   const hitCount = Math.min(n, Math.round(n * frac));
   if (hitCount <= 0) return;
 
+  sfx.blob(dist, frac);
   const { impulseMult, spreadAngle } = attackParamsForDrag(dist);
   if (attackIndexPool.length !== n) {
     attackIndexPool.length = n;

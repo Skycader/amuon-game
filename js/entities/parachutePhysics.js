@@ -37,6 +37,7 @@ function updateParachuteState(dt, jumpHeld) {
   const canopyReady = chuteIntent && formU >= 1;
   if (canopyReady && keys.pulse && !pulseWasDown && jellyT <= 0) {
     jellyT = 0.0001;
+    sfx.flap();
   }
   pulseWasDown = keys.pulse;
   if (!chuteIntent || player.onGround) jellyT = 0;
