@@ -1,5 +1,33 @@
 // ---- эффекты скорости (>80 км/ч): грунт вылетает из-под ног + ветер ----
-const speedFx = { k: 0, wind: 0, acc: 0, slideAcc: 0, lines: [] };
+const speedFx = { k: 0, wind: 0, acc: 0, bigAcc: 0, slideAcc: 0, lines: [] };
+
+const BIG_ASPHALT = ["#2a3236", "#30383c", "#3a4448", "#1f282c", "#454f53"];
+const BIG_SOIL = ["#4a3524", "#5a432d", "#3b2a1c", "#6a5038", "#33401f"];
+
+// крупный кусок асфальта (город) или почвы (парк), выбитый из-под ног
+function spawnBigChunk(park, x, y, dir, k) {
+  const S = SETTINGS.speedFx;
+  const pal = park ? BIG_SOIL : BIG_ASPHALT;
+  const size = S.bigSize[0] + Math.random() * (S.bigSize[1] - S.bigSize[0]);
+  const m = 180 + Math.random() * 380 * (0.5 + 0.5 * k);
+  debris.push({
+    x: x + (Math.random() - 0.5) * 8,
+    y: y - 2,
+    vx: -dir * m * 0.7 + player.vx * 0.35 + (Math.random() - 0.5) * 60,
+    vy: -(220 + Math.random() * 420),
+    size,
+    rot: Math.random() * Math.PI * 2,
+    spin: (Math.random() - 0.5) * 22,
+    color: pal[(Math.random() * pal.length) | 0],
+    edge: park ? "#6b5238" : "#5a6568",
+    grounded: false,
+    kind: "chunk",
+    surface: park ? "soil" : "asphalt",
+    life: SETTINGS.surfaceBreak.life * (0.85 + Math.random() * 0.3),
+    maxLife: SETTINGS.surfaceBreak.life,
+  });
+  trimDebris();
+}
 
 function playerKmh() {
   return Math.hypot(player.vx, player.vy) * CITY_M_PER_PX * 3.6;
@@ -16,18 +44,19 @@ function onParkGround(x) {
 
 // искры об асфальт или дым об грунт при скольжении после отпускания Shift
 function slideFx(dt, S, kmh) {
+  // искры / пыль идут и при обычном беге (в том числе со Shift), и при скольжении
   const sliding =
     audioCfg.speedFx &&
     player.onGround &&
     !pond.on &&
-    !keys.sprint &&
+    Math.abs(player.vx) > 40 &&
     kmh > S.slideFromKmh;
   if (!sliding) {
     speedFx.slideAcc = 0;
     return;
   }
   const k = Math.min(1, (kmh - S.slideFromKmh) / (S.fullKmh - S.slideFromKmh));
-  speedFx.slideAcc += dt * S.slideRate * (0.3 + 0.7 * k);
+  speedFx.slideAcc += dt * S.slideRate * (0.25 + 0.75 * k);
   const feet = feetPos();
   const dir = Math.sign(player.vx) || 1;
   const park = onParkGround(feet.x);
@@ -59,8 +88,8 @@ function slideFx(dt, S, kmh) {
           culled: false,
         });
       }
-    } else {
-      // искры: яркие, быстрые, летят назад от ног
+    } else if (kmh >= S.sparkFromKmh) {
+      // искры: яркие, быстрые, летят назад от ног (только на 60+ км/ч)
       const life = 0.3 + Math.random() * 0.5;
       junk.push({
         kind: "streak",
@@ -109,6 +138,12 @@ function updateSpeedFx(dt) {
     while (speedFx.acc >= 1) {
       speedFx.acc -= 1;
       spawnSurfaceChunks(surf.kind, feet.x - dir * 6, surf.y, 0.5 + 0.5 * speedFx.k, -dir * 0.8, -1, "takeoff");
+    }
+    // крупные куски асфальта / почвы (с 80 км/ч), вылетают назад и вверх
+    speedFx.bigAcc += dt * S.bigRate * speedFx.k;
+    while (speedFx.bigAcc >= 1) {
+      speedFx.bigAcc -= 1;
+      spawnBigChunk(onParkGround(feet.x), feet.x - dir * 8, surf.y, dir, speedFx.k);
     }
   }
 
