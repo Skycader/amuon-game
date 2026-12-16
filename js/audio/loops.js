@@ -144,7 +144,7 @@ function updateAudio(dt) {
   aSet(L.charge.o.o.frequency, 34 + ch * 10);
 
   // ветер: парение под куполом + свист при быстром падении
-  const air = on && audioCfg.wings && !player.onGround;
+  const air = on && audioCfg.wings && !player.onGround && !pond.on;
   const fall = Math.max(0, player.vy);
   const wind = parachuting
     ? 0.07 + Math.min(0.06, fall * 0.00006)

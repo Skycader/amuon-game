@@ -12,7 +12,7 @@ function updateSwarm(dt) {
   // Старое втягивание в силуэт отключено.
   const densifyHeld = false;
   const chute = SETTINGS.parachute;
-  const chuteIntent = !player.onGround && keys.jump;
+  const chuteIntent = !player.onGround && keys.jump && !pond.on;
   // купол только пока SPACE зажат — иначе морф назад к якорю на земле
   const underChute = chuteIntent;
   const gatherU = Math.min(1, chuteTimer / Math.max(0.001, chute.formTime));

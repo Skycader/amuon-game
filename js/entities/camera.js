@@ -43,5 +43,6 @@ function updateCamera(dt) {
   camera.x = Math.max(0, Math.min(Math.max(0, WORLD_W - VW), camera.x));
   // низ кадра не опускается ниже H (земля всегда видна при любом зуме).
   // Верхнего предела нет: раньше камера обрывалась на 30 этажах и герой улетал.
-  camera.y = Math.min(H - VH, camera.y);
+  // в омуте камера следует за героем вглубь без предела
+  if (!pond.on) camera.y = Math.min(H - VH, camera.y);
 }

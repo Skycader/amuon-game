@@ -38,6 +38,14 @@ const sfx = {
     }
   },
 
+  // всплеск воды: k 0..1 — сила
+  splash(k) {
+    if (!aOk("jump", "splash", 0.1)) return;
+    aNoise({ filter: "bandpass", f0: 900 + k * 1200, f1: 260, q: 0.6, dur: 0.35 + k * 0.5, vol: 0.2 + k * 0.4, att: 0.01 });
+    aNoise({ filter: "highpass", f0: 3000, f1: 1200, dur: 0.25 + k * 0.3, vol: 0.1 + k * 0.15, at: 0.03 });
+    aTone({ f0: 220, f1: 60, dur: 0.2 + k * 0.2, vol: 0.12 + k * 0.2 });
+  },
+
   // взмах купола/крыльев: мягкое «фууумп» воздуха
   flap() {
     if (!aOk("wings", "flap", 0.12)) return;

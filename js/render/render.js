@@ -12,10 +12,13 @@ function render() {
   drawProps();
   drawDrones();
   drawJunk();
+  drawPondWater();
   drawSwarm();
   drawKatana();
   drawJumpAim();
   drawPlayer();
   drawAimArrow();
+  drawPondFilter();
+  drawPondFx();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
 }

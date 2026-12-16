@@ -12,6 +12,8 @@ function drawLimb(ox, oy, len, angle, width, color) {
 function drawPlayer() {
   const x = player.x - camera.x;
   const y = player.y - camera.y;
+  if (pond.on) return drawSwimmer(x + player.w / 2, y + player.h / 2);
+  if (pond.climbT > 0) return drawClimber(x + player.w / 2, y + player.h / 2);
   const running = player.onGround && Math.abs(player.vx) > 25;
   const air = !player.onGround;
   // тело смотрит в сторону бега; в покое — куда курсор по X

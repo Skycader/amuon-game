@@ -1,5 +1,12 @@
 // ---- физика персонажа: движение, прыжок, спрыгивание ----
 function updatePlayer(dt) {
+  if (pond.on) {
+    updateSwim(dt);
+    jumpWasDown = keys.jump;
+    dropWasDown = keys.down;
+    if (player.landFlash > 0) player.landFlash -= dt;
+    return;
+  }
   updateAimFromCursor();
 
   let ix = 0;
@@ -18,7 +25,7 @@ function updatePlayer(dt) {
   player.x += player.vx * dt;
   player.x = Math.max(8, Math.min(WORLD_W - player.w - 8, player.x));
 
-  resolvePlayerCollisions(dt);
+  if (!pond.on) resolvePlayerCollisions(dt);
   if (player.landFlash > 0) player.landFlash -= dt;
 }
 
@@ -115,6 +122,12 @@ function updateJump(dt, jumpHeld) {
 // S / ↓ — спрыгнуть с one-way крыши (земля не пропускается)
 function updateDropThrough(dt) {
   if (keys.down && !dropWasDown && player.onGround) {
+    // S на твёрдой поверхности: она превращается в гладь омута, герой ныряет
+    const surf = surfaceAtFeet();
+    if (diveIntoWater(surf.y, 450)) {
+      dropWasDown = keys.down;
+      return;
+    }
     dropThrough = 0.28;
     player.onGround = false;
     player.vy = Math.max(player.vy, 220);

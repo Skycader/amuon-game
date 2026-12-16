@@ -1,0 +1,47 @@
+// ---- плавание в омуте: тело направлено и плывёт к курсору ----
+function updateSwim(dt) {
+  const P = SETTINGS.pond;
+  updateAimFromCursor();
+  pond.t += dt;
+
+  // тяга: A/D, W или SPACE — плыть туда, куда смотрит курсор; S — глубже
+  const thrust = keys.left || keys.right || keys.pulse || keys.jump;
+  const sp = P.speed * (keys.sprint ? P.sprintMult : 1);
+  let tvx = 0;
+  let tvy = Math.sin(pond.t * 1.7) * 8; // лёгкое покачивание
+  if (thrust) {
+    tvx = Math.cos(player.aimAngle) * sp;
+    tvy += Math.sin(player.aimAngle) * sp;
+  }
+  if (keys.down) tvy += sp * 0.5;
+  const k = Math.min(1, P.accel * dt);
+  player.vx += (tvx - player.vx) * k;
+  player.vy += (tvy - player.vy) * k;
+
+  player.x += player.vx * dt;
+  player.x = Math.max(8, Math.min(WORLD_W - player.w - 8, player.x));
+  player.y += player.vy * dt;
+
+  // тело плавно разворачивается к курсору
+  let da = player.aimAngle - pond.ang;
+  da = Math.atan2(Math.sin(da), Math.cos(da));
+  pond.ang += da * Math.min(1, P.turnRate * dt);
+
+  const spd = Math.hypot(player.vx, player.vy);
+  pond.stroke += dt * (thrust ? 7 + spd * 0.012 : 2.2);
+
+  // шлейф пузырей за пловцом
+  const cx = player.x + player.w / 2;
+  const cy = player.y + player.h / 2;
+  if (pond.sub && spd > 70 && Math.random() < dt * 22) {
+    addBubble(
+      cx - Math.cos(pond.ang) * 16 + (Math.random() - 0.5) * 6,
+      cy - Math.sin(pond.ang) * 16 + (Math.random() - 0.5) * 6,
+      0.8 + Math.random() * 2,
+    );
+  }
+
+  // погрузился целиком → касание верхней границы = выход на берег
+  if (cy > pond.top + 30) pond.sub = true;
+  if (pond.sub && cy < pond.top + 14) exitPond();
+}
