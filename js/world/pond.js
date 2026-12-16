@@ -7,6 +7,10 @@ const pond = {
   px: 0, // X центра проёма в земле
   open: 0, // 0..1 раскрытие проёма (гладь только в месте нырка)
   full: 0, // 0..1 толща воды на всю ширину под нормальной поверхностью
+  swamp: false, // медленное затягивание (нырок с земли без падения)
+  sinkT: 0, // сек затягивания
+  baseY: 0, // Y героя в начале затягивания
+  puddles: [], // лужи, остающиеся на месте нырка
   sub: false, // герой уже погрузился целиком
   reveal: 0, // 0..1 видимость водного слоя
   ang: Math.PI / 2, // угол тела пловца
@@ -104,7 +108,7 @@ function spawnSplash(x, y, impact, scale) {
 }
 
 // нырнуть: surfY — мировой Y поверхности под ногами, impact — скорость падения
-function diveIntoWater(surfY, impact) {
+function diveIntoWater(surfY, impact, swamp) {
   const P = SETTINGS.pond;
   if (pond.on || pond.cool > 0) return false;
   pond.on = true;
@@ -115,6 +119,26 @@ function diveIntoWater(surfY, impact) {
   pond.climbT = 0;
   const x = player.x + player.w / 2;
   pond.px = x;
+  // лужа остаётся на месте нырка
+  pond.puddles.push({ x, y: surfY, t: 0 });
+  if (pond.puddles.length > 6) pond.puddles.shift();
+  pond.swamp = !!swamp;
+  pond.sinkT = 0;
+  pond.baseY = player.y;
+  if (swamp) {
+    // с земли: герой медленно уходит в трясину, без брызг и звука
+    player.vy = 0;
+    player.onGround = false;
+    wasAirborne = false;
+    jumpCharge = 0;
+    chuteOpen = 0;
+    chuteTimer = 0;
+    landFx.phase = "idle";
+    landFx.t = 0;
+    landFx.impact = 0;
+    recallSwarm();
+    return true;
+  }
   player.vy = Math.min(
     P.maxEntry,
     Math.max(P.minEntry, Math.max(0, impact) * P.entryKeep),
@@ -162,12 +186,16 @@ function updatePond(dt) {
   const P = SETTINGS.pond;
   updateBoostRamp(dt);
   const want = pond.on ? 1 : 0;
-  const rate = want ? P.revealIn : P.revealOut;
+  const rate = want ? (pond.swamp ? 1.6 : P.revealIn) : P.revealOut;
   pond.reveal += (want - pond.reveal) * (1 - Math.exp(-rate * dt));
   if (!want && pond.reveal < 0.004) pond.reveal = 0;
   // проём открыт, пока герой входит/выходит; под водой земля «зарастает»
   const openWant = (pond.on && !pond.sub) || pond.climbT > 0 || (!pond.on && pond.cool > 0) ? 1 : 0;
-  pond.open += (openWant - pond.open) * (1 - Math.exp(-(openWant ? 14 : 5) * dt));
+  pond.open += (openWant - pond.open) * (1 - Math.exp(-(openWant ? (pond.swamp ? 1.8 : 14) : 5) * dt));
+  for (let i = pond.puddles.length - 1; i >= 0; i--) {
+    pond.puddles[i].t += dt;
+    if (pond.puddles[i].t >= P.puddleLife) pond.puddles.splice(i, 1);
+  }
   if (!openWant && pond.open < 0.004) pond.open = 0;
   // герой под водой: поверхность снова нормальная, вода — толща под ней
   const fullWant = pond.on && pond.sub ? 1 : 0;

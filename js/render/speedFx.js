@@ -1,6 +1,6 @@
 // ---- ветер в лицо: полосы скорости + смазывание по краям ----
 function drawSpeedFx() {
-  const k = speedFx.k;
+  const k = speedFx.wind;
   if (k < 0.01) return;
   const vx = player.vx;
   const vy = player.vy;

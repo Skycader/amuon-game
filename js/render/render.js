@@ -12,6 +12,7 @@ function render() {
   drawProps();
   drawDrones();
   drawJunk();
+  drawPuddles();
   drawPondWater();
   drawSwarm();
   drawKatana();

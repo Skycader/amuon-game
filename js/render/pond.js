@@ -28,6 +28,41 @@ function pondSpan() {
   return { l: c - hw, r: c + hw, hole: 70 * pond.open, c };
 }
 
+// лужа на земле: остаётся P.puddleLife сек на месте нырка, потом усыхает
+function drawPuddles() {
+  const P = SETTINGS.pond;
+  if (!pond.puddles.length) return;
+  const tm = performance.now() * 0.001;
+  ctx.save();
+  for (const pd of pond.puddles) {
+    const sx = pd.x - camera.x;
+    const sy = pd.y - camera.y;
+    if (sx < -120 || sx > VW + 120 || sy < -20 || sy > VH + 20) continue;
+    const u = pd.t / P.puddleLife;
+    // растёт при появлении и усыхает в конце
+    const grow = Math.min(1, pd.t / 0.8);
+    const dry = u > 0.7 ? 1 - (u - 0.7) / 0.3 : 1;
+    const rx = P.puddleRx * grow * (0.5 + 0.5 * dry);
+    const ry = 5 + 4 * dry;
+    const alpha = Math.max(0, Math.min(1, dry * 1.2));
+    // не рисуем лужу поверх проёма, пока он открыт
+    ctx.globalAlpha = alpha * (1 - pond.open * 0.9);
+    const g = ctx.createLinearGradient(0, sy - ry, 0, sy + ry);
+    g.addColorStop(0, "rgba(120,240,230,0.55)");
+    g.addColorStop(1, "rgba(10,90,115,0.75)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(sx, sy + 2, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(210,255,250," + (0.5 * alpha).toFixed(3) + ")";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.ellipse(sx + Math.sin(tm * 2 + pd.x) * 2, sy + 2, rx * 0.55, ry * 0.5, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function drawPondWater() {
   const a = pond.reveal;
   if (a < 0.004) return;
@@ -46,10 +81,12 @@ function drawPondWater() {
   if (pond.full > 0.004) ctx.rect(0, Math.max(y0, lip), VW, VH - Math.max(y0, lip) + 2);
   ctx.clip();
   ctx.globalAlpha = Math.min(1, a * 1.1);
-  const g = ctx.createLinearGradient(0, y0, 0, VH);
+  // градиент привязан к глубине (от глади вниз), а не к верху экрана:
+  // иначе при уходе глади за кадр цвета перезапускаются скачком
+  const g = ctx.createLinearGradient(0, ys, 0, ys + 3200);
   g.addColorStop(0, "#0b6f86");
-  g.addColorStop(0.18, "#0a4560");
-  g.addColorStop(0.55, "#06233b");
+  g.addColorStop(0.06, "#0a4560");
+  g.addColorStop(0.3, "#06233b");
   g.addColorStop(1, "#020a1a");
   ctx.fillStyle = g;
   ctx.fillRect(0, y0, VW, VH - y0 + 2);
@@ -62,21 +99,32 @@ function drawPondWater() {
 
   // лучи света сверху вниз от глади
   ctx.globalAlpha = a;
-  for (let i = 0; i < 7; i++) {
-    const bx = ((i * 331 + tm * 14 + camera.x * 0.15) % (VW + 300)) - 150;
-    const w = 26 + (i % 3) * 18;
-    const len = Math.min(VH - y0, 520);
-    const rg = ctx.createLinearGradient(0, y0, 0, y0 + len);
-    rg.addColorStop(0, "rgba(150,255,240," + (0.1 * (1 - dark)).toFixed(3) + ")");
-    rg.addColorStop(1, "rgba(150,255,240,0)");
-    ctx.fillStyle = rg;
-    ctx.beginPath();
-    ctx.moveTo(bx, y0);
-    ctx.lineTo(bx + w, y0);
-    ctx.lineTo(bx + w + 90, y0 + len);
-    ctx.lineTo(bx + 40, y0 + len);
-    ctx.closePath();
-    ctx.fill();
+  // лучи привязаны к глади (мир), а не к краю экрана; каждый плавно мерцает
+  // и плавно гаснет у краёв зоны повтора — никаких скачков
+  const rayLen = 720;
+  const span = VW + 300;
+  if (ys + rayLen > 0) {
+    for (let i = 0; i < 7; i++) {
+      const raw = i * 331 + tm * 14 + camera.x * 0.15;
+      const u = ((raw % span) + span) % span;
+      const edge = Math.sin((u / span) * Math.PI); // 0 на краях, 1 в середине
+      const pulse = 0.65 + 0.35 * Math.sin(tm * 0.6 + i * 1.7);
+      const alpha = 0.11 * (1 - dark) * edge * edge * pulse;
+      if (alpha < 0.002) continue;
+      const bx = u - 150;
+      const w = 26 + (i % 3) * 18;
+      const rg = ctx.createLinearGradient(0, ys, 0, ys + rayLen);
+      rg.addColorStop(0, "rgba(150,255,240," + alpha.toFixed(3) + ")");
+      rg.addColorStop(1, "rgba(150,255,240,0)");
+      ctx.fillStyle = rg;
+      ctx.beginPath();
+      ctx.moveTo(bx, ys);
+      ctx.lineTo(bx + w, ys);
+      ctx.lineTo(bx + w + 90, ys + rayLen);
+      ctx.lineTo(bx + 40, ys + rayLen);
+      ctx.closePath();
+      ctx.fill();
+    }
   }
   ctx.restore();
 

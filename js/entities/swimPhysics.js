@@ -4,6 +4,17 @@ function updateSwim(dt) {
   updateAimFromCursor();
   pond.t += dt;
 
+  // плавное погружение с земли: управление остаётся, герой мягко уходит вниз
+  let sinkVy = null;
+  if (pond.swamp) {
+    pond.sinkT += dt;
+    const u = Math.min(1, pond.sinkT / P.swampTime);
+    sinkVy = P.swampSpeed * (0.25 + 0.75 * smootherstep(u)); // ease-in, без брызг
+    if (Math.random() < dt * 6) {
+      addBubble(player.x + player.w / 2 + (Math.random() - 0.5) * 16, pond.top + 4, 1 + Math.random() * 2);
+    }
+  }
+
   // тяга: A/D, W или SPACE — плыть туда, куда смотрит курсор; S — глубже
   const thrust =
     keys.left || keys.right || keys.pulse || keys.jump || keys.sprint;
@@ -16,6 +27,8 @@ function updateSwim(dt) {
     tvy += Math.sin(player.aimAngle) * sp;
   }
   if (keys.down) tvy += sp * 0.5;
+  // при погружении вертикаль задаёт трясина; вверх выплыть нельзя, пока не ушёл
+  if (sinkVy !== null) tvy = Math.max(tvy, sinkVy);
   const k = Math.min(1, P.accel * dt);
   player.vx += (tvx - player.vx) * k;
   player.vy += (tvy - player.vy) * k;
@@ -44,6 +57,12 @@ function updateSwim(dt) {
   }
 
   // погрузился целиком → касание верхней границы = выход на берег
-  if (cy > pond.top + 30) pond.sub = true;
+  if (cy > pond.top + 30) {
+    pond.sub = true;
+    if (pond.swamp) {
+      pond.swamp = false;
+      pond.ang = -Math.PI / 2; // поза без скачка: голова вверх, потом к курсору
+    }
+  }
   if (pond.sub && cy < pond.top + 14) exitPond();
 }

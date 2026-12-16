@@ -154,7 +154,36 @@ function drawJunk() {
       lastAlpha = a;
     }
     ctx.fillStyle = p.color;
-    if (p.kind === "tri") {
+    if (p.kind === "smoke") {
+      ctx.globalAlpha = a * 0.34;
+      ctx.beginPath();
+      ctx.arc(sx, sy, p.r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = a;
+      lastAlpha = -1;
+    } else if (p.kind === "streak") {
+      // яркая искра-чёрточка вдоль траектории: свечение + белое ядро
+      const sp = Math.hypot(p.vx, p.vy) || 1;
+      const len = Math.min(22, 4 + sp * 0.035);
+      const ex = sx - (p.vx / sp) * len;
+      const ey = sy - (p.vy / sp) * len;
+      ctx.lineCap = "round";
+      ctx.globalAlpha = a * 0.35;
+      ctx.strokeStyle = p.color;
+      ctx.lineWidth = p.r * 3.2;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+      ctx.globalAlpha = a;
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = p.r * 1.1;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+      lastAlpha = -1;
+    } else if (p.kind === "tri") {
       const c = Math.cos(p.rot);
       const s = Math.sin(p.rot);
       const q = p.pts;

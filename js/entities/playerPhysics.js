@@ -133,7 +133,7 @@ function updateDropThrough(dt) {
   if (keys.down && !dropWasDown && player.onGround) {
     // S на твёрдой поверхности: она превращается в гладь омута, герой ныряет
     const surf = surfaceAtFeet();
-    if (surf.kind === "ground" && diveIntoWater(surf.y, 450)) {
+    if (surf.kind === "ground" && diveIntoWater(surf.y, 0, true)) {
       dropWasDown = keys.down;
       return;
     }

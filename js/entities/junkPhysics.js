@@ -22,7 +22,7 @@ function junkParticleHits(dt) {
   for (let i = 0; i < junk.length; i++) {
     const j = junk[i];
     if (j.kcd > 0) j.kcd -= dt;
-    if (j.kind === "spark" || j.kind === "log" || Math.abs(j.x - player.x) > 900) continue;
+    if (j.kind === "spark" || j.kind === "streak" || j.kind === "smoke" || j.kind === "log" || Math.abs(j.x - player.x) > 900) continue;
     const leaf = j.kind === "leaf";
     const minSp = leaf ? P.leafHitMinSpeed : J.hitMinSpeed;
     const rr = j.r + 5;
@@ -137,6 +137,21 @@ function updateJunk(dt, surfaces) {
       continue;
     }
     if (p.grounded) continue;
+    if (p.kind === "smoke") {
+      // пыль: взлетает, расползается, затем медленно оседает и ложится на землю
+      p.vx *= Math.exp(-1.8 * dt);
+      p.vy *= Math.exp(-1.4 * dt);
+      p.vy += 16 * dt; // лёгкое оседание
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      if (p.r < p.rMax) p.r += 5 * dt;
+      if (p.y >= p.floor) {
+        p.y = p.floor;
+        p.vy = 0;
+        p.vx *= Math.exp(-3 * dt);
+      }
+      continue;
+    }
     if (p.kind === "leaf") {
       stepLeaf(p, dt, surfaces, gy);
       continue;
