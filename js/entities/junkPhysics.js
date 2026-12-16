@@ -99,8 +99,8 @@ function stepLeaf(p, dt, surfaces, gy) {
   p.x += (p.vx + Math.sin(ph) * p.fl) * dt;
   p.y += p.vy * (0.78 + 0.22 * Math.cos(ph * 1.7)) * dt;
   p.rot = p.rot0 + Math.sin(ph) * 0.9;
-  if (p.x < 10 || p.x > WORLD_W - 10) {
-    p.x = Math.max(10, Math.min(WORLD_W - 10, p.x));
+  if (p.x < WORLD_L + 10 || p.x > WORLD_R - 10) {
+    p.x = Math.max(WORLD_L + 10, Math.min(WORLD_R - 10, p.x));
     p.vx *= -0.4;
   }
   let land = null;
@@ -153,11 +153,11 @@ function updateJunk(dt, surfaces) {
       continue;
     }
     if (p.kind === "leaf") {
-      stepLeaf(p, dt, surfaces, gy);
+      stepLeaf(p, dt, surfaces, groundYAt(p.x));
       continue;
     }
     if (p.kind === "log" && !p.free) {
-      stepLog(p, dt, gy);
+      stepLog(p, dt, groundYAt(p.x));
       continue;
     }
 
@@ -170,14 +170,15 @@ function updateJunk(dt, surfaces) {
     p.rot += p.spin * dt;
     if (flat) p.rb = logBottom(p);
 
-    if (p.x < 10 || p.x > WORLD_W - 10) {
-      p.x = Math.max(10, Math.min(WORLD_W - 10, p.x));
+    if (p.x < WORLD_L + 10 || p.x > WORLD_R - 10) {
+      p.x = Math.max(WORLD_L + 10, Math.min(WORLD_R - 10, p.x));
       p.vx *= -0.4;
     }
 
     let land = null;
-    if (p.y + p.rb >= gy) {
-      land = gy;
+    const gyp = groundYAt(p.x);
+    if (p.y + p.rb >= gyp) {
+      land = gyp;
     } else if (p.vy > 0) {
       for (let s = 1; s < surfaces.length; s++) {
         const f = surfaces[s];

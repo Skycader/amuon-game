@@ -34,7 +34,7 @@ function updateSwim(dt) {
   player.vy += (tvy - player.vy) * k;
 
   player.x += player.vx * dt;
-  player.x = Math.max(8, Math.min(WORLD_W - player.w - 8, player.x));
+  player.x = Math.max(WORLD_L + 8, Math.min(WORLD_R - player.w - 8, player.x));
   player.y += player.vy * dt;
 
   // тело плавно разворачивается к курсору

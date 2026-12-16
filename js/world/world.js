@@ -1,5 +1,8 @@
 // ---- мир / масштаб ----
-const WORLD_W = SETTINGS.worldWidth;
+const WORLD_W = SETTINGS.worldWidth; // ширина города (x = 0..WORLD_W)
+// полный мир: лес слева и справа, каждый размером с город
+const WORLD_L = -SETTINGS.forest.widthPx;
+const WORLD_R = WORLD_W + SETTINGS.forest.widthPx;
 const GROUND_Y = () => H - SETTINGS.groundHeight;
 
 // масштаб 1:1 от роста героя (38px = 1.7м)
@@ -17,7 +20,8 @@ const CITY_GAP = Math.round(SETTINGS.city.gapM * CITY_PX_PER_M);
 // поверхности, по которым можно ходить
 function solidSurfaces() {
   const gy = GROUND_Y();
-  const list = [{ x: -200, y: gy, w: WORLD_W + 400, h: 400, kind: "ground" }];
+  // городская земля: только x = 0..WORLD_W (в лесу земля — рельеф)
+  const list = [{ x: 0, y: gy, w: WORLD_W, h: 400, kind: "ground" }];
   for (const b of buildings) {
     // крыша
     list.push({ x: b.x, y: b.y, w: b.w, h: 14, kind: "roof" });
@@ -35,6 +39,10 @@ function solidSurfaces() {
   }
   // скамейки в парках
   for (const s of benchSurfaces()) list.push(s);
+  // лес: рельеф под героем и мосты
+  const ts = terrainSurface();
+  if (ts) list.push(ts);
+  for (const s of bridgeSurfaces()) list.push(s);
   return list;
 }
 
@@ -69,7 +77,7 @@ function supportBelowFeet() {
   const footX = player.x + player.w * 0.5;
   const footY = player.y + player.h;
   const surfaces = walkSurfaces();
-  let bestY = GROUND_Y();
+  let bestY = groundYAt(footX);
   for (let i = 0; i < surfaces.length; i++) {
     const s = surfaces[i];
     if (footX < s.x + 2 || footX > s.x + s.w - 2) continue;
@@ -93,5 +101,5 @@ function surfaceAtFeet() {
       best = s;
     }
   }
-  return best || { kind: "ground", x: footX - 40, y: GROUND_Y(), w: 80 };
+  return best || { kind: "ground", x: footX - 40, y: groundYAt(footX), w: 80 };
 }

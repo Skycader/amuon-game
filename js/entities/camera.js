@@ -57,7 +57,7 @@ function updateCamera(dt) {
   camera.x += (wantX - camera.x) * k;
   camera.y += (wantY - camera.y) * k;
 
-  camera.x = Math.max(0, Math.min(Math.max(0, WORLD_W - VW), camera.x));
+  camera.x = Math.max(WORLD_L, Math.min(Math.max(WORLD_L, WORLD_R - VW), camera.x));
   // низ кадра не опускается ниже H (земля всегда видна при любом зуме).
   // Верхнего предела нет: раньше камера обрывалась на 30 этажах и герой улетал.
   if (!pond.on) camera.y = Math.min(camLimY === null ? lim : camLimY, camera.y);

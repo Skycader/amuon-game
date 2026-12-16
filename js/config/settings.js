@@ -266,6 +266,13 @@ const SETTINGS = {
     mirrorSlice: 26, // высота среза, экранных px
   },
 
+  // лесные массивы слева и справа от города (каждый размером с город)
+  forest: {
+    widthPx: 30000,
+    seed: 5521,
+    riversPerSide: 3,
+  },
+
   worldWidth: 30000,
   groundHeight: 96,
 

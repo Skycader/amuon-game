@@ -35,6 +35,7 @@ function playerKmh() {
 
 // стоит ли герой в парке (грунт и дым) или в городе (асфальт и искры)
 function onParkGround(x) {
+  if (x < 0 || x > WORLD_W) return true; // лес: грунт, не асфальт
   for (let i = 0; i < greens.length; i++) {
     const g = greens[i];
     if (g.kind === "park" && x >= g.x && x <= g.x + g.w) return true;

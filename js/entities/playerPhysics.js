@@ -23,7 +23,7 @@ function updatePlayer(dt) {
   applyVerticalForces(dt, ix, chutePhys);
 
   player.x += player.vx * dt;
-  player.x = Math.max(8, Math.min(WORLD_W - player.w - 8, player.x));
+  player.x = Math.max(WORLD_L + 8, Math.min(WORLD_R - player.w - 8, player.x));
 
   if (!pond.on) resolvePlayerCollisions(dt);
   if (player.landFlash > 0) player.landFlash -= dt;

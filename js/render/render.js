@@ -2,7 +2,9 @@ function render() {
   ctx.setTransform(zoom, 0, 0, zoom, 0, 0);
   drawSky();
   drawStars();
+  drawMountains();
   drawSkyline();
+  drawForestLand();
   drawPoles();
   drawBuildings();
   drawRoofGear();

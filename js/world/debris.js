@@ -34,9 +34,10 @@ function updateDebris(dt) {
       p.y += p.vy * dt;
       p.rot += p.spin * dt;
 
-      // земля
-      if (p.y + p.size >= gy) {
-        p.y = gy - p.size;
+      // земля (в лесу — рельеф)
+      const gyp = groundYAt(p.x);
+      if (p.y + p.size >= gyp) {
+        p.y = gyp - p.size;
         p.vy *= -d.bounce;
         p.vx *= d.friction;
         p.spin *= 0.7;

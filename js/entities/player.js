@@ -18,7 +18,7 @@ player.y = GROUND_Y() - player.h;
 
 const camera = { x: 0, y: 0 };
 // камера сразу на герое, без плавного пролёта через карту
-camera.x = Math.max(0, Math.min(Math.max(0, WORLD_W - VW), player.x + player.w / 2 - VW / 2));
+camera.x = Math.max(WORLD_L, Math.min(Math.max(WORLD_L, WORLD_R - VW), player.x + player.w / 2 - VW / 2));
 
 function feetPos() {
   return {

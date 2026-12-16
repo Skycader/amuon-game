@@ -12,12 +12,14 @@ function resolvePlayerCollisions(dt) {
     // во время dropThrough игнорируем крыши (и баки)
     if (dropThrough > 0 && s.kind !== "ground") continue;
 
-    const wasAbove = prevY + player.h <= s.y + 2;
+    // рельеф леса: на склоне поверхность передвигается вверх/вниз вместе с героем
+    const tr = !!s.terrain;
+    const wasAbove = prevY + player.h <= s.y + (tr ? 90 : 2);
     const nowOverlaps =
       player.x + player.w > s.x + 4 &&
       player.x < s.x + s.w - 4 &&
-      player.y + player.h >= s.y &&
-      player.y + player.h <= s.y + Math.max(18, Math.abs(player.vy) * dt + 10) &&
+      player.y + player.h >= s.y - (tr && !airborneBefore ? 40 : 0) &&
+      player.y + player.h <= s.y + Math.max(tr ? 120 : 18, Math.abs(player.vy) * dt + 10) &&
       player.vy >= 0;
 
     if (wasAbove && nowOverlaps) {
@@ -56,8 +58,9 @@ function resolvePlayerCollisions(dt) {
   }
 
   // если упали сквозь мир
-  if (player.y > GROUND_Y() + 200) {
-    player.y = GROUND_Y() - player.h;
+  const gyHere = groundYAt(player.x + player.w * 0.5);
+  if (player.y > gyHere + 200) {
+    player.y = gyHere - player.h;
     player.vy = 0;
     player.onGround = true;
   }

@@ -60,6 +60,9 @@ function drawSkyline() {
   const baseDeep = Math.min(groundScr, edge) + excess * 0.018;
   // период повтора слоя: при сильном отдалении город продолжается за края мира
   const span = SKY_SPAN;
+  const skyA = forestCityK();
+  if (skyA < 0.01) return;
+  ctx.globalAlpha = skyA;
   const lowZoom = zoom < 0.7;
   const noLights = zoom < 0.3;
   for (const b of skyline) {
@@ -89,7 +92,7 @@ function drawSkyline() {
         const flicker =
           0.5 + 0.5 * Math.sin(performance.now() * 0.0035 + lx * 0.15 + ly);
         const sz = L.size || 3;
-        ctx.globalAlpha = (b.deep ? 0.25 : 0.4) + 0.45 * flicker;
+        ctx.globalAlpha = ((b.deep ? 0.25 : 0.4) + 0.45 * flicker) * skyA;
         ctx.fillStyle = L.hue ? "#ff6eb5" : "#ffe08a";
         if (!lowZoom) {
           ctx.shadowColor = ctx.fillStyle;
@@ -98,9 +101,10 @@ function drawSkyline() {
         ctx.fillRect(lx - sz / 2, ly - sz / 2, sz, sz);
       }
       ctx.shadowBlur = 0;
-      ctx.globalAlpha = 1;
+      ctx.globalAlpha = skyA;
     }
   }
+  ctx.globalAlpha = 1;
 }
 
 // рваный срез столба или ствола: зубцы вверх — tx, y центр верха
@@ -191,6 +195,13 @@ function drawPoles() {
 }
 
 function drawGround() {
+  const gx0 = Math.max(0, -camera.x);
+  const gx1 = Math.min(VW, WORLD_W - camera.x);
+  if (gx1 <= gx0) return;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(gx0, 0, gx1 - gx0, VH + 100);
+  ctx.clip();
   const gy = GROUND_Y() - camera.y;
   ctx.fillStyle = "#071418";
   ctx.fillRect(0, gy, VW, VH - gy + 40);
@@ -215,4 +226,5 @@ function drawGround() {
   ctx.stroke();
   ctx.setLineDash([]);
   ctx.lineDashOffset = 0;
+  ctx.restore();
 }
