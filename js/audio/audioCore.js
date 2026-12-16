@@ -12,6 +12,7 @@ const audioCfg = {
   wings: true, // взмахи, парение, ветер падения
   impact: true, // удары и разрушения
   speedFx: true, // эффекты скорости: ветер, грунт из-под ног
+  realFlight: false, // реалистичный полёт: без парения, держат только взмахи
 };
 try {
   const saved = JSON.parse(localStorage.getItem(AUDIO_KEY) || "null");

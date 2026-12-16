@@ -290,8 +290,10 @@ function updateSwarm(dt) {
       p.vx += fx * dt;
       p.vy += fy * dt;
       const sp = Math.hypot(p.vx, p.vy);
-      if (sp > SETTINGS.maxSpeed) {
-        const s = SETTINGS.maxSpeed / sp;
+      // потолок роя растёт вместе с героем: на гиперзвуке рой не отстаёт
+      const capV = Math.max(SETTINGS.maxSpeed, speed * 1.35);
+      if (sp > capV) {
+        const s = capV / sp;
         p.vx *= s;
         p.vy *= s;
       }

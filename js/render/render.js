@@ -15,6 +15,7 @@ function render() {
   drawPuddles();
   drawPondWater();
   drawSwarm();
+  drawPlasma();
   drawKatana();
   drawJumpAim();
   drawPlayer();
