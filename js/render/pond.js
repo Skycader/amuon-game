@@ -1,9 +1,33 @@
 // ---- рендер омута: водный слой, зеркало глади, подводный фильтр, брызги ----
+// постоянное поле чёрточек (псевдослучайное, детерминированное)
+const POND_DASHES = [];
+for (let i = 0; i < 140; i++) {
+  const r1 = Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1;
+  const r2 = Math.abs(Math.sin(i * 78.233) * 12345.6789) % 1;
+  const r3 = Math.abs(Math.sin(i * 39.346) * 9876.5432) % 1;
+  POND_DASHES.push({
+    u: r1,
+    v: r2,
+    len: 6 + r3 * 16,
+    th: 1.6 + r1 * 1.8,
+    sp: 4 + r2 * 14,
+    rise: 3 + r3 * 10,
+    par: 0.3 + r1 * 0.5,
+  });
+}
+
 function pondSurfaceScreenY() {
   return pond.top - camera.y;
 }
 
 // слой воды под гладью + отражение верхнего слоя (город, деревья, скамейки)
+// экранные границы области воды: проём в месте нырка; под водой — вся ширина
+function pondSpan() {
+  const hw = 70 * pond.open + pond.full * (VW + 400);
+  const c = pond.px - camera.x;
+  return { l: c - hw, r: c + hw, hole: 70 * pond.open, c };
+}
+
 function drawPondWater() {
   const a = pond.reveal;
   if (a < 0.004) return;
@@ -11,8 +35,16 @@ function drawPondWater() {
   if (ys > VH) return;
   const y0 = Math.max(0, ys);
   const tm = performance.now() * 0.001;
+  const sp = pondSpan();
+  if (sp.r <= 0 || sp.l >= VW) return;
 
+  // проём в месте нырка + (под водой) толща воды под нормальной поверхностью
+  const lip = Math.max(0, Math.min(VH, ys + 16 * pond.full));
   ctx.save();
+  ctx.beginPath();
+  ctx.rect(sp.c - sp.hole, y0, sp.hole * 2, VH - y0 + 2);
+  if (pond.full > 0.004) ctx.rect(0, Math.max(y0, lip), VW, VH - Math.max(y0, lip) + 2);
+  ctx.clip();
   ctx.globalAlpha = Math.min(1, a * 1.1);
   const g = ctx.createLinearGradient(0, y0, 0, VH);
   g.addColorStop(0, "#0b6f86");
@@ -24,7 +56,7 @@ function drawPondWater() {
 
   // бесконечная глубина: чем глубже камера, тем темнее
   const depth = camera.y + VH / 2 - pond.top;
-  const dark = Math.min(0.72, Math.max(0, depth) / 3200);
+  const dark = Math.min(0.8, Math.max(0, depth) / 32000); // дно глубже в 10 раз
   ctx.fillStyle = "rgba(0,3,12," + dark.toFixed(3) + ")";
   ctx.fillRect(0, y0, VW, VH - y0 + 2);
 
@@ -51,14 +83,16 @@ function drawPondWater() {
   // зеркало: верхний слой, перевёрнутый срезами с рябью
   const sy = Math.round(ys * zoom);
   const maxH = Math.min(sy, Math.round(H * 0.45), H - sy);
-  if (sy > 6 && maxH > 6) {
+  const hx = Math.max(0, Math.round((sp.c - sp.hole) * zoom));
+  const hw = Math.min(W - hx, Math.round(sp.hole * 2 * zoom));
+  if (sy > 6 && maxH > 6 && hw > 2) {
     const sh = 3;
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     for (let i = 0; i < maxH; i += sh) {
       const wob = Math.sin(i * 0.09 + tm * 2.2) * (1.5 + i * 0.035) * zoom;
-      ctx.globalAlpha = a * 0.42 * (1 - i / maxH);
-      ctx.drawImage(canvas, 0, sy - i - sh, W, sh, wob, sy + i, W, sh);
+      ctx.globalAlpha = a * 0.5 * (1 - i / maxH);
+      ctx.drawImage(canvas, hx, sy - i - sh, hw, sh, hx + wob, sy + i, hw, sh);
     }
     ctx.restore();
   }
@@ -71,9 +105,11 @@ function drawPondWater() {
   ctx.shadowColor = "#2ee6d6";
   ctx.shadowBlur = 10;
   ctx.beginPath();
-  for (let x = 0; x <= VW + 12; x += 12) {
-    const y = ys + Math.sin((x + camera.x) * 0.03 + tm * 2) * 1.5;
-    if (x === 0) ctx.moveTo(x, y);
+  const gx0 = Math.max(0, sp.c - sp.hole);
+  const gx1 = Math.min(VW, sp.c + sp.hole);
+  for (let x = gx0; x <= gx1; x += 6) {
+    const y = ys + 1 + Math.sin((x + camera.x) * 0.03 + tm * 2) * 1.5;
+    if (x === gx0) ctx.moveTo(x, y);
     else ctx.lineTo(x, y);
   }
   ctx.stroke();
@@ -95,11 +131,20 @@ function drawPondFilter() {
   ctx.globalAlpha = a;
   ctx.fillStyle = "rgba(10,90,115,0.2)";
   ctx.fillRect(0, y0, VW, VH - y0);
-  // колышущиеся световые полосы
-  for (let i = 0; i < 5; i++) {
-    const y = y0 + ((i * 97 + tm * 22) % Math.max(60, VH - y0));
-    ctx.fillStyle = "rgba(120,240,230,0.035)";
-    ctx.fillRect(0, y + Math.sin(tm * 1.3 + i) * 6, VW, 14);
+  // много маленьких скруглённых горизонтальных чёрточек — «подводный» эффект
+  const mw = VW + 240;
+  const mh = VH + 240;
+  for (let g = 0; g < 2; g++) {
+    ctx.fillStyle = g ? "rgba(120,240,230,0.2)" : "rgba(120,240,230,0.1)";
+    ctx.beginPath();
+    for (let i = g; i < POND_DASHES.length; i += 2) {
+      const d = POND_DASHES[i];
+      const x = (((d.u * mw + tm * d.sp - camera.x * d.par) % mw) + mw) % mw - 120;
+      const y = (((d.v * mh - tm * d.rise - camera.y * d.par) % mh) + mh) % mh - 120;
+      if (y < y0) continue;
+      ctx.roundRect(x, y, d.len, d.th, d.th / 2);
+    }
+    ctx.fill();
   }
   // виньетка по краям
   const cx = VW / 2;

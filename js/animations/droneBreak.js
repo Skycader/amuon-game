@@ -68,7 +68,49 @@ function droneParts(s) {
 
 // Пробитие копьём: дрон распадается на 3–5 крупных деталей, которые
 // уносит по ходу копья (корпус, два луча с моторами, подвес, винт).
+// микродетали: 10-15 мелочей (пружинки, винтики, шестерёнки, пропеллеры,
+// проводки) выпадают из дрона, падают и лежат microLife секунд
+const DRONE_MICRO = ["spring", "bolt", "cog", "prop", "wire", "chip"];
+const DRONE_MICRO_COL = ["#b9c0c4", "#8d979c", "#5d666b", "#d0a85a", "#2d3338", "#3fae8f", "#c6ccd0"];
+
+function spawnDroneMicro(d, hx, hy, push) {
+  const D = SETTINGS.drones;
+  const n = brInt(D.micro);
+  for (let i = 0; i < n; i++) {
+    const shape = brPick(DRONE_MICRO);
+    const a = Math.random() * Math.PI * 2;
+    const m = 60 + Math.random() * 420;
+    const w =
+      shape === "prop" ? 13 + Math.random() * 6
+      : shape === "spring" ? 8 + Math.random() * 5
+      : shape === "wire" ? 9 + Math.random() * 8
+      : shape === "cog" ? 5 + Math.random() * 3
+      : 3.5 + Math.random() * 3;
+    const h = shape === "prop" ? 3 : shape === "spring" ? 3.5 : shape === "wire" ? 2 : w;
+    junk.push({
+      kind: "part",
+      shape,
+      w,
+      h,
+      x: d.x + (Math.random() - 0.5) * 20,
+      y: d.y + (Math.random() - 0.5) * 12,
+      vx: d.vx * 0.6 + Math.cos(a) * m + hx * push * 0.4,
+      vy: d.vy * 0.6 + Math.sin(a) * m - 80 - Math.random() * 200,
+      rot: Math.random() * Math.PI * 2,
+      spin: (Math.random() - 0.5) * 30,
+      r: w / 2,
+      rb: Math.max(1.5, h / 2),
+      color: brPick(DRONE_MICRO_COL),
+      life: D.microLife * (0.9 + Math.random() * 0.2),
+      fade: 6,
+      grounded: false,
+      culled: false,
+    });
+  }
+}
+
 function destroyDroneChunks(d, nx, ny) {
+  spawnDroneMicro(d, nx, ny, 300);
   sfx.droneBreak(d.x);
   const D = SETTINGS.drones;
   const S = SETTINGS.spear;
@@ -152,6 +194,7 @@ function destroyDrone(d) {
   const hx = hs > 1 ? d.hitVX / hs : 0;
   const hy = hs > 1 ? d.hitVY / hs : 0;
   const push = Math.min(1500, hs) * 0.45;
+  spawnDroneMicro(d, hx, hy, push);
 
   const parts = droneParts(s);
   for (let i = 0; i < parts.length; i++) {

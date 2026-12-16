@@ -18,6 +18,7 @@ function render() {
   drawJumpAim();
   drawPlayer();
   drawAimArrow();
+  drawSpeedFx();
   drawPondFilter();
   drawPondFx();
   ctx.setTransform(1, 0, 0, 1, 0, 0);

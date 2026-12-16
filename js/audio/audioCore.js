@@ -11,6 +11,7 @@ const audioCfg = {
   weapon: true, // пуск сгустка/копья, вихрь, шквал
   wings: true, // взмахи, парение, ветер падения
   impact: true, // удары и разрушения
+  speedFx: true, // эффекты скорости: ветер, грунт из-под ног
 };
 try {
   const saved = JSON.parse(localStorage.getItem(AUDIO_KEY) || "null");

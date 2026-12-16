@@ -24,7 +24,7 @@ function resolvePlayerCollisions(dt) {
       const impact = player.vy;
 
       // S удерживается в падении: амортизации нет, поверхность — гладь воды
-      if (keys.down && diveIntoWater(s.y, impact)) {
+      if (keys.down && s.kind === "ground" && diveIntoWater(s.y, impact)) {
         player.y = s.y - player.h + 2;
         return;
       }

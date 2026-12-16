@@ -11,6 +11,7 @@ function frame(now) {
   syncBuildingTops();
   updatePlayer(dt);
   updatePond(dt);
+  updateSpeedFx(dt);
   updateSwarm(dt);
   updateProps(dt);
   updateRoofGear(dt);

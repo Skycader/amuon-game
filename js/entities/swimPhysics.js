@@ -5,8 +5,10 @@ function updateSwim(dt) {
   pond.t += dt;
 
   // тяга: A/D, W или SPACE — плыть туда, куда смотрит курсор; S — глубже
-  const thrust = keys.left || keys.right || keys.pulse || keys.jump;
-  const sp = P.speed * (keys.sprint ? P.sprintMult : 1);
+  const thrust =
+    keys.left || keys.right || keys.pulse || keys.jump || keys.sprint;
+  const base = P.speed * (keys.sprint ? P.sprintMult : 1);
+  const sp = keys.sprint ? boostedSpeed(base) : base;
   let tvx = 0;
   let tvy = Math.sin(pond.t * 1.7) * 8; // лёгкое покачивание
   if (thrust) {

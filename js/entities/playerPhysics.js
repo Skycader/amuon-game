@@ -31,13 +31,22 @@ function updatePlayer(dt) {
 
 function updateRunMovement(dt, ix) {
   const ch = SETTINGS.character;
-  const moveSpeed = ch.speed * (keys.sprint ? ch.sprintMult : 1);
+  const baseSpeed = ch.speed * (keys.sprint ? ch.sprintMult : 1);
+  const moveSpeed = keys.sprint ? boostedSpeed(baseSpeed) : baseSpeed;
   const targetVx = ix * moveSpeed;
 
   // В воздухе НЕ тянем vx к 0 — иначе парабола «ломается».
   // При парашюте горизонталь ниже отдельно.
   if (player.onGround) {
-    player.vx += (targetVx - player.vx) * Math.min(1, 14 * dt);
+    // на скорости выше обычного спринта — накат: тормозим плавно, а не мгновенно
+    const cruise = ch.speed * ch.sprintMult * 1.05;
+    let rate = 14;
+    if (Math.abs(player.vx) > cruise && Math.abs(targetVx) < Math.abs(player.vx)) {
+      rate = 0.9; // инерция
+      if (ix !== 0 && Math.sign(ix) !== Math.sign(player.vx)) rate += 1.8; // упор в обратную сторону
+      if (keys.down) rate += 0.8;
+    }
+    player.vx += (targetVx - player.vx) * Math.min(1, rate * dt);
   } else if (ix !== 0 && chuteTimer < SETTINGS.parachute.formTime) {
     player.vx += ix * moveSpeed * ch.airControl * 2.2 * dt;
   }
@@ -124,7 +133,7 @@ function updateDropThrough(dt) {
   if (keys.down && !dropWasDown && player.onGround) {
     // S на твёрдой поверхности: она превращается в гладь омута, герой ныряет
     const surf = surfaceAtFeet();
-    if (diveIntoWater(surf.y, 450)) {
+    if (surf.kind === "ground" && diveIntoWater(surf.y, 450)) {
       dropWasDown = keys.down;
       return;
     }

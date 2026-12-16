@@ -1,3 +1,5 @@
+let camRate = 22; // текущая скорость слежения камеры
+
 function updateZoom(dt) {
   // плавно стремимся к цели; центр кадра при этом на месте
   const oldVW = VW;
@@ -36,13 +38,24 @@ function updateCamera(dt) {
   if (sy < zone.top) wantY = py - zone.top;
   else if (sy > zone.bottom) wantY = py - zone.bottom;
 
-  const k = Math.min(1, 22 * dt);
+  // в воде камера мягче: скорость слежения плавно меняется, без рывка
+  const wantRate = pond.on || pond.reveal > 0.02 ? 5 : 22;
+  camRate += (wantRate - camRate) * (1 - Math.exp(-4 * dt));
+  const k = Math.min(1, camRate * dt);
   camera.x += (wantX - camera.x) * k;
   camera.y += (wantY - camera.y) * k;
 
   camera.x = Math.max(0, Math.min(Math.max(0, WORLD_W - VW), camera.x));
   // низ кадра не опускается ниже H (земля всегда видна при любом зуме).
   // Верхнего предела нет: раньше камера обрывалась на 30 этажах и герой улетал.
-  // в омуте камера следует за героем вглубь без предела
-  if (!pond.on) camera.y = Math.min(H - VH, camera.y);
+  // в омуте предела вглубь нет; при выходе лимит возвращается плавно
+  if (!pond.on) {
+    const lim = H - VH;
+    if (camera.y > lim) {
+      camera.y =
+        pond.reveal > 0.02 || pond.climbT > 0
+          ? camera.y + (lim - camera.y) * Math.min(1, 5 * dt)
+          : lim;
+    }
+  }
 }

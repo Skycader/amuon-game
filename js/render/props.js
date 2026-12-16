@@ -212,7 +212,54 @@ function drawJunk() {
       ctx.save();
       ctx.translate(sx, sy);
       ctx.rotate(p.rot);
-      if (p.shape === "bowl") {
+      if (p.shape === "spring") {
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        const zn = 5;
+        for (let k = 0; k <= zn; k++) {
+          const zx = -p.w / 2 + (k / zn) * p.w;
+          ctx.lineTo(zx, k % 2 ? p.h / 2 : -p.h / 2);
+        }
+        ctx.stroke();
+      } else if (p.shape === "prop") {
+        ctx.beginPath();
+        ctx.ellipse(-p.w / 4, 0, p.w / 4, p.h / 2, 0.15, 0, Math.PI * 2);
+        ctx.ellipse(p.w / 4, 0, p.w / 4, p.h / 2, -0.15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#c6ccd0";
+        ctx.beginPath();
+        ctx.arc(0, 0, 1.4, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (p.shape === "cog") {
+        ctx.beginPath();
+        ctx.arc(0, 0, p.w / 2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        for (let k = 0; k < 4; k++) {
+          const ca = (k * Math.PI) / 2;
+          ctx.moveTo(Math.cos(ca) * p.w * 0.4, Math.sin(ca) * p.w * 0.4);
+          ctx.lineTo(Math.cos(ca) * p.w * 0.72, Math.sin(ca) * p.w * 0.72);
+        }
+        ctx.stroke();
+      } else if (p.shape === "bolt") {
+        ctx.fillRect(-p.w / 2, -p.h / 4, p.w, p.h / 2);
+        ctx.fillRect(-p.w / 2, -p.h / 2, p.w * 0.3, p.h);
+      } else if (p.shape === "wire") {
+        ctx.strokeStyle = p.color;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(-p.w / 2, 0);
+        ctx.quadraticCurveTo(0, -p.w * 0.35, p.w / 2, 0);
+        ctx.stroke();
+      } else if (p.shape === "chip") {
+        ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        ctx.fillStyle = "#d0d6d8";
+        ctx.fillRect(-p.w / 2 - 1, -p.h / 4, 1, p.h / 2);
+        ctx.fillRect(p.w / 2, -p.h / 4, 1, p.h / 2);
+      } else if (p.shape === "bowl") {
         ctx.beginPath();
         ctx.ellipse(0, 0, p.w / 2, p.h / 2, 0, 0, Math.PI);
         ctx.fill();

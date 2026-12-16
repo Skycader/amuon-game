@@ -4,6 +4,9 @@ const pond = {
   on: false, // герой в воде
   top: 0, // мировой Y глади
   t: 0,
+  px: 0, // X центра проёма в земле
+  open: 0, // 0..1 раскрытие проёма (гладь только в месте нырка)
+  full: 0, // 0..1 толща воды на всю ширину под нормальной поверхностью
   sub: false, // герой уже погрузился целиком
   reveal: 0, // 0..1 видимость водного слоя
   ang: Math.PI / 2, // угол тела пловца
@@ -14,6 +17,37 @@ const pond = {
   ripples: [],
   bubbles: [],
 };
+
+// ---- разгон на Shift ----
+let boostRamp = 0; // 0..1, нарастает при удержании Shift
+
+function boostMaxPx() {
+  return (SETTINGS.boost.maxKmh / 3.6) * CITY_PX_PER_M;
+}
+
+// 0..1: насколько далеко курсор от героя
+function boostDistK() {
+  const m = cursorWorld();
+  const d = Math.hypot(
+    m.x - (player.x + player.w / 2),
+    m.y - (player.y + player.h / 2),
+  );
+  return Math.min(1, d / SETTINGS.boost.farDist);
+}
+
+// потолок скорости со Shift: от базового спринта до maxKmh
+function boostedSpeed(base) {
+  return base + (boostMaxPx() - base) * boostRamp * boostDistK();
+}
+
+function updateBoostRamp(dt) {
+  const B = SETTINGS.boost;
+  const active =
+    keys.sprint &&
+    (pond.on || (player.onGround && (keys.left || keys.right)));
+  const step = dt / (active ? B.rampIn : B.rampOut);
+  boostRamp = active ? Math.min(1, boostRamp + step) : Math.max(0, boostRamp - step);
+}
 
 function addRipple(x, max, delay) {
   if (pond.ripples.length > 40) return;
@@ -80,6 +114,7 @@ function diveIntoWater(surfY, impact) {
   pond.ang = Math.PI / 2;
   pond.climbT = 0;
   const x = player.x + player.w / 2;
+  pond.px = x;
   player.vy = Math.min(
     P.maxEntry,
     Math.max(P.minEntry, Math.max(0, impact) * P.entryKeep),
@@ -104,24 +139,40 @@ function exitPond() {
   const P = SETTINGS.pond;
   const x = player.x + player.w / 2;
   pond.on = false;
+  pond.px = x;
   pond.cool = P.exitCool;
   pond.climbT = P.climbTime;
   player.y = pond.top - player.h;
-  player.vy = P.exitVy;
-  player.vx *= 0.4;
+  const B = SETTINGS.boost;
+  const spd = Math.hypot(player.vx, player.vy);
+  // скорость при выходе НЕ меняется рывком: вектор сохраняется как есть.
+  // Только на малой скорости добавляется лёгкий подскок (плавно убывает до 0)
+  const hop = P.exitVy * (1 - Math.min(1, spd / B.breachMin));
+  if (player.vy > hop) player.vy = Math.max(hop, player.vy - Math.min(player.vy - hop, 120));
+  const impact = Math.max(600, Math.min(3400, spd * 2));
+  const scale = Math.min(1, 0.45 + spd / 1200);
   player.onGround = false;
   wasAirborne = true;
   jumpCharge = 0;
-  spawnSplash(x, pond.top, 600, 0.45);
-  sfx.splash(0.3);
+  spawnSplash(x, pond.top, impact, scale);
+  sfx.splash(Math.min(1, 0.3 + impact / 3400));
 }
 
 function updatePond(dt) {
   const P = SETTINGS.pond;
+  updateBoostRamp(dt);
   const want = pond.on ? 1 : 0;
   const rate = want ? P.revealIn : P.revealOut;
   pond.reveal += (want - pond.reveal) * (1 - Math.exp(-rate * dt));
   if (!want && pond.reveal < 0.004) pond.reveal = 0;
+  // проём открыт, пока герой входит/выходит; под водой земля «зарастает»
+  const openWant = (pond.on && !pond.sub) || pond.climbT > 0 || (!pond.on && pond.cool > 0) ? 1 : 0;
+  pond.open += (openWant - pond.open) * (1 - Math.exp(-(openWant ? 14 : 5) * dt));
+  if (!openWant && pond.open < 0.004) pond.open = 0;
+  // герой под водой: поверхность снова нормальная, вода — толща под ней
+  const fullWant = pond.on && pond.sub ? 1 : 0;
+  pond.full += (fullWant - pond.full) * (1 - Math.exp(-(fullWant ? 4 : 6) * dt));
+  if (!fullWant && pond.full < 0.004) pond.full = 0;
   if (pond.cool > 0) pond.cool -= dt;
   if (pond.climbT > 0) pond.climbT = Math.max(0, pond.climbT - dt);
 
