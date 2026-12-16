@@ -46,7 +46,8 @@ function drawPlayerBody() {
   ctx.translate(x + player.w / 2, y + player.h / 2 + 2);
   ctx.scale(bodyFacing, 1);
   ctx.translate(0, -bob);
-  ctx.rotate(lean);
+  // в полёте под куполом тело наклоняется вместе с осью взмаха (как пловец)
+  ctx.rotate(lean + (air ? chuteTilt * bodyFacing : 0));
 
   ctx.shadowBlur = 14;
   ctx.shadowColor = "#2ee6d6";
@@ -73,7 +74,7 @@ function drawPlayerBody() {
   ctx.save();
   ctx.translate(0, -14);
   ctx.scale(bodyFacing, 1); // снимаем зеркало → мировые углы
-  ctx.rotate(player.aimAngle + Math.PI / 2);
+  ctx.rotate(player.aimAngle + Math.PI / 2 - (air ? chuteTilt : 0));
   ctx.shadowBlur = 12;
   ctx.shadowColor = "#2ee6d6";
   ctx.fillStyle = "#2ee6d6";

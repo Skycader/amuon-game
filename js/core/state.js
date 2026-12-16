@@ -23,6 +23,9 @@ let parachuting = false;
 let densifyBlend = 0; // 0..1 плавное втягивание в тело на спринте
 let denseBlend = 0; // 0..1 ЛКМ: плотная сфера (радиус / 3)
 let jellyT = 0; // 0 = нет, (0..1] = прогресс взмаха
+let chuteAng = -Math.PI / 2; // ось купола (угол): вверх, при взмахе — к курсору
+let chuteTilt = 0; // наклон тела героя в полёте, рад
+let flapMom = 0; // 0..1: «инерция взмаха» — снимает ограничение скорости и сопротивление
 let pulseWasDown = false;
 let landFx = { phase: "idle", t: 0, impact: 0 }; // idle|burst|spiral
 

@@ -38,6 +38,17 @@ function parachuteTarget(p, a, sw, out) {
     canopyX = leadX + lx * rMul;
     canopyY = leadY + ly;
   }
+  // ось купола: при взмахе вбок / под углом весь купол поворачивается вокруг
+  // героя к курсору (chuteAng = -PI/2 — обычное положение над головой)
+  const axisRot = wrapPi(chuteAng + Math.PI / 2) * gatherT;
+  if (Math.abs(axisRot) > 0.002) {
+    const cr = Math.cos(axisRot);
+    const sr = Math.sin(axisRot);
+    const rx = canopyX - bodyX;
+    const ry = canopyY - bodyY;
+    canopyX = bodyX + rx * cr - ry * sr;
+    canopyY = bodyY + rx * sr + ry * cr;
+  }
   const toX = canopyX - bodyX;
   const toY = canopyY - bodyY;
   if (!p.chuteAnchored) {
